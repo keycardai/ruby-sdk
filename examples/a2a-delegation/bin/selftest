@@ -7,9 +7,9 @@
 # subject, re-scoping the audience, and recording the caller in `act`), boots
 # both agents, and drives agent A. No live zone, no network.
 #
-# The stub zone emits `act` because that is what the impersonation and
-# token-exchange contracts call for. A live Keycard zone does not populate it
-# for the credential-authenticated flow, which is tracked as a finding.
+# Like a live Keycard zone, the stub records the caller's Application
+# identifier in `act.sub` when the caller authenticates with its client ID
+# and secret, without an explicit `actor_token`.
 
 require "bundler/setup"
 require "json"
@@ -24,6 +24,7 @@ AGENT_A_PORT = 9602
 ISSUER = "http://127.0.0.1:#{ZONE_PORT}"
 AGENT_B_URL = "http://127.0.0.1:#{AGENT_B_PORT}"
 USER = "usr_alice"
+APPLICATION_ID = "agent-a-application"
 CLIENT_ID = "agent-a-client"
 CLIENT_SECRET = "agent-a-secret"
 
@@ -73,9 +74,9 @@ zone.mount_proc("/oauth/token") do |req, res|
   exchanges << params
   subject_claims = JWT.decode(params.fetch("subject_token"), nil, false).first
   # The contract: the subject is carried through untouched, the audience is
-  # re-scoped to the requested resource, and the calling client lands in `act`.
+  # re-scoped to the requested resource, and `act` names the calling application.
   issued = mint(key, issuer: ISSUER, sub: subject_claims.fetch("sub"),
-                     aud: params.fetch("resource"), act: { "sub" => CLIENT_ID })
+                     aud: params.fetch("resource"), act: { "sub" => APPLICATION_ID })
   res.body = JSON.dump({ "access_token" => issued, "token_type" => "Bearer",
                          "issued_token_type" => "urn:ietf:params:oauth:token-type:access_token",
                          "expires_in" => 300 })
@@ -125,7 +126,7 @@ begin
   check.call("agent B's token was re-scoped to agent B",
              body.dig("agent_b", "verifiedAudience") == [AGENT_B_URL])
   check.call("the calling agent is recorded in act",
-             body.dig("agent_b", "verifiedActor", "sub") == CLIENT_ID)
+             body.dig("agent_b", "verifiedActor", "sub") == APPLICATION_ID)
   check.call("the exchange carried the user token as subject",
              exchanges.any? { |e| e["subject_token"] == user_token && e["resource"] == AGENT_B_URL })
   check.call("the exchange used the token-exchange grant",
