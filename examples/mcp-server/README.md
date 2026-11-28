@@ -31,10 +31,7 @@ Endpoints: `GET /healthz`, `GET /.well-known/oauth-protected-resource`,
   stub zone (real RSA key, discovery + JWKS), boots this server against it,
   and drives the full flow including a signed token calling the `hello` tool,
   a 401 challenge, and a 403 insufficient_scope rejection.
-- `bin/live-e2e`: runs the shared contract's Integration Tests rows against a
-  real zone. Every block is guarded, so a partial config runs what
-  it can and reports the rest as SKIP with the reason. Reads `KEYCARD_URL`,
-  `KEYCARD_CLIENT_ID`, `KEYCARD_CLIENT_SECRET`, `KEYCARD_RESOURCE_ID`, and
-  `KEYCARD_IMPERSONATE_USER` from the environment or a gitignored `.env` here.
-  Impersonation mints a real zone token headlessly, so no browser login is
-  needed to exercise the inbound verification and middleware rows.
+
+The [`mcp-server-ruby` template](https://github.com/keycardai/templates/tree/main/mcp-server-ruby)
+in keycardai/templates exercises the SDK against a real zone in the
+[Template Eval](https://github.com/keycardai/templates/blob/main/eval/README.md).

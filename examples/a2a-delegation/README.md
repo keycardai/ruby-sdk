@@ -35,38 +35,21 @@ curl -X POST localhost:9602/delegate -H "authorization: Bearer <user-token>" \
   token as subject under the token-exchange grant, B verifying `sub` as the
   original user, the re-scoped audience, the `act` entry, and rejection of a
   token minted for a different audience.
-- **`bin/live`**: the same two agents against a real zone. Registers agent B
-  as a zone resource on first run, then proves B verifies a genuine
-  zone-issued token for the user.
 
-  ```sh
-  keycard auth signin --org <org-id> --zone <zone-id>
-  ZONE=<zone-id> ORG=<org-id> bin/live
-  ```
+The [`a2a-delegation-ruby` template](https://github.com/keycardai/templates/tree/main/a2a-delegation-ruby)
+in keycardai/templates exercises delegation against a real zone in the
+[Template Eval](https://github.com/keycardai/templates/blob/main/eval/README.md).
 
-  Credentials come from `../mcp-server/.env`, so run
-  `../mcp-server/bin/provision` first.
+## Token exchange
 
-## Two token paths, and why
-
-Agent A prefers an inbound `Authorization` bearer token and exchanges it,
-which is the real delegation path and what `bin/selftest` proves end to end.
-With no inbound user it falls back to impersonating a configured user directly
-for B, which is what `bin/live` exercises, since that harness sends no inbound
-bearer token of its own.
-
-The exchange path, whichever token feeds it, needs the calling client to own
-the resource named in the subject token's `aud`: `svc-sts` gates re-exchange on
-`resource.application_id`, so a zone whose resources have no owner refuses
-every exchange with `invalid_grant` while impersonation keeps working, which
-reads like a token problem rather than a provisioning one. `bin/live` sets the
-field on the Agent B resource it registers, and `../mcp-server/bin/provision`
-sets it on the rest.
+Agent A requires an inbound bearer token. For re-exchange on a Keycard zone,
+the calling client must own the resource named in the subject token's `aud`.
+The zone checks `resource.application_id` and rejects a mismatch with
+`invalid_grant`.
 
 One known gap, tracked upstream and owned by another team: the spec expects
 the authorization server to record the calling agent in the issued token's
 `act` chain when the exchange is authenticated by the agent's own credential.
 `svc-sts` populates actor information only from an explicit `actor_token`, so
-a live zone returns no `act` claim for this flow. The stub zone in
-`bin/selftest` emits `act` because that is what the contract calls for, which
-is why the hermetic run asserts it and the live run only reports it.
+the historical live run found no `act` claim for impersonation. The stub
+zone in `bin/selftest` emits `act` as specified.

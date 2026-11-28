@@ -49,8 +49,14 @@ its Testing tables.
 
 Design decisions and the Ruby idiom profile are in
 [docs/idiom-profile.md](docs/idiom-profile.md). Where this SDK stands against
-the spec, including live-zone results and findings raised upstream, is in
+the spec, including historical live-zone results and findings raised upstream, is in
 [docs/conformance-report.md](docs/conformance-report.md).
+
+Live MCP and A2A coverage runs in the
+[Template Eval](https://github.com/keycardai/templates/blob/main/eval/README.md)
+in keycardai/templates using
+[`mcp-server-ruby`](https://github.com/keycardai/templates/tree/main/mcp-server-ruby)
+and [`a2a-delegation-ruby`](https://github.com/keycardai/templates/tree/main/a2a-delegation-ruby).
 
 ## Commits and releases
 

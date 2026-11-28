@@ -211,26 +211,21 @@ this build, and none is Ruby-specific:
 4. `jwt-signing-and-verification.md` contradicts its own Divergences table
    twice, on the `clock_skew` default and the required-claim set.
 
-## 8. Templates entry (no ticket, genuinely downstream)
+## 8. Templates entry (DONE)
 
-Add `mcp-server-ruby` on the 13-file `mcp-server-go` precedent, plus a
-`verify-ruby` job. Two details from that CI: `discover` keys off `package.json`
-/ `pyproject.toml` / `go.mod` only, so a Ruby directory is invisible in "all"
-mode; and the `workflow_dispatch` single-template branch falls through to
-**python** in its `else`, so a dispatched Ruby template is misclassified.
-Blocked on step 5, since templates CI installs from the registry with no
-path-override.
+The [Template Eval](https://github.com/keycardai/templates/blob/main/eval/README.md)
+in keycardai/templates runs `mcp-server-ruby` and `a2a-delegation-ruby`
+against a real zone.
 
 ## 9. Close the last coverage gap (DONE)
 
-Closed without the interactive browser login this step assumed it needed. The
-production `grant` path is a live row now: an inbound caller token exchanged
-for one token per downstream resource, with an impersonated token standing in
-for the verified inbound token.
+The live run verified the production `grant` path without an interactive
+browser login. It exchanged an inbound caller token for one token per
+downstream resource, with an impersonated token standing in for the verified
+inbound token.
 
 What was actually blocking it was provisioning, not the login. `svc-sts` gates
 re-exchange on the calling client owning the resource named in the subject
 token's `aud` (`resource.application_id`), and the E2E zone's resources had no
 owner, so every exchange failed while impersonation kept working. Setting the
-field made the same exchange succeed. `bin/provision` now sets it at
-resource-creation time and backfills existing zones.
+field made the same exchange succeed.
