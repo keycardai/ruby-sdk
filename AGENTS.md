@@ -60,8 +60,8 @@ Conventional commits. Squash merges, so the PR title carries the scope. Details 
 
 ## Testing rule
 
-- Gem specs, CI and examples' default runs are hermetic only: no live Keycard zone. keycardai/templates' eval owns live-zone coverage.
-- Existing live runners (`examples/mcp-server/bin/live-e2e`, `examples/a2a-delegation/bin/live`, `examples/device-authorization/bin/device-login`) are manual and not in CI. Do not add more or wire them into CI; the hermetic `bin/selftest` in each example is the check to keep green.
+- Gem specs, CI and examples' default runs are hermetic only: no live Keycard zone. The [Template Eval](https://github.com/keycardai/templates/blob/main/eval/README.md) owns live coverage for MCP and A2A.
+- `examples/device-authorization/bin/device-login` is a manual example, not a CI check. Do not add live runners or wire them into CI; the hermetic `bin/selftest` in each example is the check to keep green.
 
 ## Idioms and gotchas
 
