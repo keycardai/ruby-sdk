@@ -36,10 +36,6 @@ curl -X POST localhost:9602/delegate -H "authorization: Bearer <user-token>" \
   original user, the re-scoped audience, the `act` entry, and rejection of a
   token minted for a different audience.
 
-The [`a2a-delegation-ruby` template](https://github.com/keycardai/templates/tree/main/a2a-delegation-ruby)
-in keycardai/templates exercises delegation against a real zone in the
-[Template Eval](https://github.com/keycardai/templates/blob/main/eval/README.md).
-
 ## Token exchange
 
 Agent A requires an inbound bearer token. For re-exchange on a Keycard zone,
@@ -47,9 +43,9 @@ the calling client must own the resource named in the subject token's `aud`.
 The zone checks `resource.application_id` and rejects a mismatch with
 `invalid_grant`.
 
-One known gap, tracked upstream and owned by another team: the spec expects
-the authorization server to record the calling agent in the issued token's
-`act` chain when the exchange is authenticated by the agent's own credential.
-`svc-sts` populates actor information only from an explicit `actor_token`, so
-the historical live run found no `act` claim for impersonation. The stub
-zone in `bin/selftest` emits `act` as specified.
+Agent A authenticates the exchange with its client ID and secret and sends no
+`actor_token`. The zone keeps the user as `sub` and sets `act.sub` to Agent A's
+Application identifier, not its credential ID. For a live run, see the
+[`a2a-delegation-ruby` template](https://github.com/keycardai/templates/tree/main/a2a-delegation-ruby),
+which verifies these claims in the
+[Template Eval](https://github.com/keycardai/templates/blob/main/eval/README.md).
