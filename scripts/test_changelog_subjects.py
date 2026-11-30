@@ -63,6 +63,20 @@ class ChangelogSubjectTests(unittest.TestCase):
                     f"BREAKING-CHANGE({scope}): use the new default (see guide).\n"
                     "Co-authored-by: Test <test@example.com>",
                 )
+                regular_output = run("cz", "changelog", "--dry-run")
+                self.assertEqual(
+                    regular_output.split("\n## ", 1)[0].rstrip().splitlines(),
+                    [
+                        "## Unreleased",
+                        f"- {fix}",
+                        "",
+                        "  the old default is gone",
+                        "",
+                        "  use the new default (see guide).",
+                    ],
+                )
+                bump = run("cz", "bump", "--dry-run", "--yes")
+                self.assertIn("increment detected: PATCH", bump)
                 run(
                     "git", "commit", "--quiet", "--allow-empty", "-m",
                     f"{breaking}\n\n"
@@ -120,6 +134,10 @@ class ChangelogSubjectTests(unittest.TestCase):
                         "## Unreleased",
                         f"- {regular}",
                         f"- {fix}",
+                        "",
+                        "  the old default is gone",
+                        "",
+                        "  use the new default (see guide).",
                         "",
                         "**BREAKING CHANGE**",
                         "",
