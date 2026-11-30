@@ -64,7 +64,10 @@ class ChangelogSubjectTests(unittest.TestCase):
                 )
                 run(
                     "git", "commit", "--quiet", "--allow-empty", "-m",
-                    f"{breaking}\n\nBREAKING CHANGE({scope}): migrate the client.",
+                    f"{breaking}\n\n"
+                    "BREAKING CHANGE: migrate the old client.\n"
+                    f"BREAKING CHANGE({scope}): migrate the gem.\n"
+                    "BREAKING-CHANGE(other): migrate the shared integration.",
                 )
                 run("git", "commit", "--quiet", "--allow-empty", "-m", regular)
                 run(
@@ -86,6 +89,10 @@ class ChangelogSubjectTests(unittest.TestCase):
                         f"- {body_breaking}",
                         f"- {breaking}",
                         "",
-                        "  migrate the client.",
+                        "  migrate the old client.",
+                        "",
+                        "  migrate the gem.",
+                        "",
+                        "  migrate the shared integration.",
                     ],
                 )
