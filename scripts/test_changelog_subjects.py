@@ -66,8 +66,16 @@ class ChangelogSubjectTests(unittest.TestCase):
                     "git", "commit", "--quiet", "--allow-empty", "-m",
                     f"{breaking}\n\n"
                     "BREAKING CHANGE: migrate the old client.\n"
+                    "* fix: squash body bullet inside the breaking commit\n"
                     f"BREAKING CHANGE({scope}): migrate the gem.\n"
-                    "BREAKING-CHANGE(other): migrate the shared integration.",
+                    "BREAKING-CHANGE(other): migrate the shared integration.\n"
+                    "BREAKING CHANGE(keycardai-oauth): Client and AsyncClient reject credential=\n"
+                    "together with auth=, and a configured credential now authenticates client\n"
+                    "credentials, code exchange, refresh and impersonation.\n\n"
+                    "Do not include text outside a footer paragraph.\n"
+                    "BREAKING CHANGE: update the adapter.\n"
+                    "-----\n"
+                    "Do not include text after the separator.",
                 )
                 run("git", "commit", "--quiet", "--allow-empty", "-m", regular)
                 run(
@@ -94,5 +102,11 @@ class ChangelogSubjectTests(unittest.TestCase):
                         "  migrate the gem.",
                         "",
                         "  migrate the shared integration.",
+                        "",
+                        "  Client and AsyncClient reject credential=",
+                        "  together with auth=, and a configured credential now authenticates client",
+                        "  credentials, code exchange, refresh and impersonation.",
+                        "",
+                        "  update the adapter.",
                     ],
                 )
