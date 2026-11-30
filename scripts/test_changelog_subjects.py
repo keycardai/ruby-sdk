@@ -1,0 +1,80 @@
+import os
+import shutil
+import subprocess
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+from string import Template
+
+ROOT = Path(__file__).resolve().parents[1]
+GIT_ENV = {
+    **os.environ,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_SYSTEM": os.devnull,
+    "GIT_AUTHOR_NAME": "Test",
+    "GIT_AUTHOR_EMAIL": "test@example.com",
+    "GIT_COMMITTER_NAME": "Test",
+    "GIT_COMMITTER_EMAIL": "test@example.com",
+}
+
+
+class ChangelogSubjectTests(unittest.TestCase):
+    def test_squash_bodies_do_not_become_changelog_entries(self):
+        for package in ("a2a", "mcp", "oauth"):
+            with self.subTest(package=package), tempfile.TemporaryDirectory() as directory:
+                workdir = Path(directory)
+                source = ROOT / package
+                config_path = source / ".cz.toml"
+                config = tomllib.loads(config_path.read_text())["tool"]["commitizen"]
+                shutil.copyfile(config_path, workdir / ".cz.toml")
+                template = Path(config["template"])
+                (workdir / template).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source / template, workdir / template)
+
+                def run(*command):
+                    result = subprocess.run(
+                        command, cwd=workdir, env=GIT_ENV, text=True, capture_output=True
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    return result.stdout
+
+                run("git", "init", "--quiet")
+                run("git", "add", ".cz.toml")
+                run("git", "commit", "--quiet", "-m", "chore: baseline")
+                run("git", "tag", Template(config["tag_format"]).substitute(version=config["version"]))
+                scope = f"keycardai-{package}"
+                fix = f"fix({scope}): change the default (#43)"
+                breaking = f"feat({scope})!: remove the old client (#44)"
+                regular = f"fix({scope}): restore compatibility (#45)"
+                run(
+                    "git", "commit", "--quiet", "--allow-empty", "-m",
+                    f"{fix}\n\n"
+                    f"* fix({scope}): squash body bullet\n\n"
+                    f"fix({scope}): squash body paragraph\n\n"
+                    "---------\n\n"
+                    "Refs: #43\n"
+                    f"BREAKING CHANGE({scope}): the old default is gone\n"
+                    "Set it explicitly when upgrading.\n"
+                    "Co-authored-by: Test <test@example.com>",
+                )
+                run("git", "commit", "--quiet", "--allow-empty", "-m", breaking)
+                run("git", "commit", "--quiet", "--allow-empty", "-m", regular)
+
+                output = run("cz", "changelog", "--dry-run")
+                first_release = output.split("\n## ", 1)[0].rstrip()
+                self.assertEqual(
+                    first_release.splitlines(),
+                    [
+                        "## Unreleased",
+                        f"- {regular}",
+                        "",
+                        "**BREAKING CHANGE**",
+                        "",
+                        f"- {breaking}",
+                        f"- {fix}",
+                        "",
+                        "  the old default is gone",
+                        "  Set it explicitly when upgrading.",
+                    ],
+                )
