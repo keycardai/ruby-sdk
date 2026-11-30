@@ -1,5 +1,7 @@
 [tool.commitizen]
 name = "cz_customize"
+template = "changelog.md.j2"
+extras = { scoped_breaking = true }
 version = "0.18.0"
 # RubyGems prerelease syntax ("0.1.0.pre") is not a version scheme commitizen
 # understands. It parses that as PEP 440, renders it back as "0.1.0-rc0", then
@@ -19,6 +21,8 @@ bump_message = "bump: keycardai-oauth $current_version → $new_version"
 major_version_zero = true
 
 [tool.commitizen.customize]
+# The breaking group mirrors the MAJOR rule below; footers do not affect this gem's bump.
+commit_parser = '\A(?:(?=(?:[^\n]*\n)*(?P<breaking>(?:(?:feat|fix|refactor|perf)\(keycardai-oauth\)!:))))?(?P<message>[^\r\n]+)(?:\r?\n\r?\n(?P<body>[\s\S]+))?'
 # The scope must be the full gem name. A short scope like "feat(oauth):" matches
 # nothing here, so detect-changes returns empty and the gem never releases, with
 # no error anywhere. docs/chore/style are deliberately absent: a docs-only change
