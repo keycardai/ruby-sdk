@@ -64,6 +64,17 @@ class ChangelogSubjectTests(unittest.TestCase):
                     "This line is not part of any footer.\n"
                     "Refs #45\n"
                     "BREAKING-CHANGE: update clients as well.\n"
+                    "Refs: AGE-58\n"
+                    "Not part of the reference trailer note.\n"
+                    "BREAKING CHANGE: regenerate fixtures.\n"
+                    "Refs: #41\n"
+                    "Not part of the issue reference.\n"
+                    "BREAKING CHANGE: migrate your settings.\n\n"
+                    f"* fix({scope}): noise after a blank line\n"
+                    "BREAKING CHANGE: update the schema.\n"
+                    f"- fix({scope}): noise after the footer\n"
+                    "BREAKING CHANGE: restart the client.\n"
+                    "---------\n"
                     "Co-authored-by: Test <test@example.com>",
                 )
                 run("git", "commit", "--quiet", "--allow-empty", "-m", breaking)
@@ -92,5 +103,13 @@ class ChangelogSubjectTests(unittest.TestCase):
                     "  use the new default.",
                     "",
                     "  update clients as well.",
+                    "",
+                    "  regenerate fixtures.",
+                    "",
+                    "  migrate your settings.",
+                    "",
+                    "  update the schema.",
+                    "",
+                    "  restart the client.",
                     ],
                 )
