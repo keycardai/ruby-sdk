@@ -21,7 +21,8 @@ bump_message = "bump: keycardai-mcp $current_version → $new_version"
 major_version_zero = true
 
 [tool.commitizen.customize]
-commit_parser = '\A(?:(?=[a-z]+(?:\((?P<scope>[^()\r\n]+)\))?(?P<breaking>!)?:))?(?P<message>[^\r\n]+)(?:\r?\n\r?\n(?P<body>[\s\S]+))?'
+# The breaking group mirrors the MAJOR rule below; footers do not affect this gem's bump.
+commit_parser = '\A(?:(?=(?:[^\n]*\n)*(?P<breaking>(?:(?:feat|fix|refactor|perf)\(keycardai-mcp\)!:))))?(?P<message>[^\r\n]+)(?:\r?\n\r?\n(?P<body>[\s\S]+))?'
 # The scope must be the full gem name. A short scope like "feat(mcp):" matches
 # nothing here, so detect-changes returns empty and the gem never releases, with
 # no error anywhere. docs/chore/style are deliberately absent: a docs-only change
