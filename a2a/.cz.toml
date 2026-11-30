@@ -1,6 +1,7 @@
 [tool.commitizen]
 name = "cz_customize"
 template = "changelog.md.j2"
+extras = { scoped_breaking = true }
 version = "0.4.1"
 # RubyGems prerelease syntax ("0.1.0.pre") is not a version scheme commitizen
 # understands. It parses that as PEP 440, renders it back as "0.1.0-rc0", then
@@ -20,7 +21,7 @@ bump_message = "bump: keycardai-a2a $current_version → $new_version"
 major_version_zero = true
 
 [tool.commitizen.customize]
-commit_parser = '\A(?:(?:[A-Za-z0-9-]+:[ \t][^\r\n]*\r?\n)*BREAKING[- ]CHANGE(?:\(keycardai-a2a\))?:[ \t]*(?P<footer>[^\r\n]+(?:\r?\n(?![ \t]*(?:[A-Za-z0-9-]+:|BREAKING[- ]CHANGE))[^\r\n]+)*)|(?:(?=[a-z]+(?:\([^()\r\n]+\))?(?P<breaking>!):))?(?P<message>[^\r\n]+))'
+commit_parser = '\A(?:(?=[a-z]+(?:\((?P<scope>[^()\r\n]+)\))?(?P<breaking>!)?:))?(?P<message>[^\r\n]+)(?:\r?\n\r?\n(?P<body>[\s\S]+))?'
 # The scope must be the full gem name. A short scope like "feat(a2a):" matches
 # nothing here, so detect-changes returns empty and the gem never releases, with
 # no error anywhere. docs/chore/style are deliberately absent: a docs-only change

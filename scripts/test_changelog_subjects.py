@@ -53,9 +53,17 @@ class ChangelogSubjectTests(unittest.TestCase):
                     f"* fix({scope}): squash body bullet\n\n"
                     f"fix({scope}): squash body paragraph\n\n"
                     "---------\n\n"
-                    "Refs: #43\n"
-                    f"BREAKING CHANGE({scope}): the old default is gone\n"
-                    "Set it explicitly when upgrading.\n"
+                    "Refs #43\n"
+                    "BREAKING CHANGE: the old default is gone\n"
+                    "https://example.com/migrate\n"
+                    "port: 8080\n"
+                    "Set it explicitly when upgrading.\n\n"
+                    "The second paragraph also matters.\n"
+                    f"BREAKING CHANGE({scope}): use the new default.\n"
+                    "Reviewed-by: Test <test@example.com>\n"
+                    "This line is not part of any footer.\n"
+                    "Refs #45\n"
+                    "BREAKING-CHANGE: update clients as well.\n"
                     "Co-authored-by: Test <test@example.com>",
                 )
                 run("git", "commit", "--quiet", "--allow-empty", "-m", breaking)
@@ -74,7 +82,15 @@ class ChangelogSubjectTests(unittest.TestCase):
                         f"- {breaking}",
                         f"- {fix}",
                         "",
-                        "  the old default is gone",
-                        "  Set it explicitly when upgrading.",
+                    "  the old default is gone",
+                    "  https://example.com/migrate",
+                    "  port: 8080",
+                    "  Set it explicitly when upgrading.",
+                    "",
+                    "  The second paragraph also matters.",
+                    "",
+                    "  use the new default.",
+                    "",
+                    "  update clients as well.",
                     ],
                 )
