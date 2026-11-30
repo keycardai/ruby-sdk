@@ -53,6 +53,7 @@ class ChangelogSubjectTests(unittest.TestCase):
                     f"{fix}\n\n"
                     f"fix{scope}: squash body paragraph\n\n"
                     "Refs #43\n"
+                    "Refs SDK-173\n"
                     "BREAKING CHANGE:   the old default is gone\n"
                     "* fix: squash body bullet\n"
                     "---------\n"
@@ -88,10 +89,15 @@ class ChangelogSubjectTests(unittest.TestCase):
                     "BREAKING CHANGE: update the grant.\n"
                     "Refs #13\n"
                     "Do not include text after the plain reference.\n"
+                    "BREAKING CHANGE: update the SDK integration.\n"
+                    "Refs SDK-173\n"
+                    "Do not include text after the Jira reference.\n"
                     "BREAKING CHANGE: update the config.\n"
                     "Content-Type: application/json\n"
                     "Reviewed-by:no separating space\n"
                     "Review--Group-by: not a trailer\n"
+                    "Refs: migration examples remain part of the note.\n"
+                    "Refs #tag remains part of the note.\n"
                     "Closes #14 remains part of the note.",
                 )
                 run("git", "commit", "--quiet", "--allow-empty", "-m", regular)
@@ -134,10 +140,14 @@ class ChangelogSubjectTests(unittest.TestCase):
                         "",
                         "  update the grant.",
                         "",
+                        "  update the SDK integration.",
+                        "",
                         "  update the config.",
                         "  Content-Type: application/json",
                         "  Reviewed-by:no separating space",
                         "  Review--Group-by: not a trailer",
+                        "  Refs: migration examples remain part of the note.",
+                        "  Refs #tag remains part of the note.",
                         "  Closes #14 remains part of the note.",
                     ],
                 )
