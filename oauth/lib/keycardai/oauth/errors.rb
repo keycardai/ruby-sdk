@@ -36,6 +36,16 @@ module Keycardai
       end
     end
 
+    # A credential, placement method, origin, or redirect was refused.
+    class CredentialPlacementError < ConfigurationError
+      attr_reader :reason
+
+      def initialize(message, reason:)
+        super(message)
+        @reason = reason
+      end
+    end
+
     # A non-2xx HTTP response. Has the status code and response body.
     class HTTPError < Keycardai::Error
       # @return [Integer]

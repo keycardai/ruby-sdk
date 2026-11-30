@@ -29,6 +29,17 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
 
   include_examples "token-endpoint discovery is not sticky", %w[7 8 9 10 11 12]
 
+  {
+    "5a" => { token_type: "Keycard-API-Key", method: { "in" => "header", "name" => "X-Key" } },
+    "5b" => { token_type: "Keycard-Password", username: "svc", method: "invalid but retained" },
+    "5c" => { token_type: "Basic", user_id: "svc" }
+  }.each do |row, fields|
+    it "#{row}: preserves token type and placement metadata without validating placement" do
+      http = token_http(token_payload.merge(fields.transform_keys(&:to_s)))
+      expect(request(client(http)).to_h).to include(fields)
+    end
+  end
+
   it "1: a request with a scope sets grant_type=client_credentials and scope in the body" do
     http = token_http
     client(http).request_token(scope: "read")
