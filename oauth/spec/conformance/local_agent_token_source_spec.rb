@@ -492,7 +492,7 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
 
       expect { mint(source(http), resource: "https://api.acme.test/\xff") }
         .to raise_error(Keycardai::OAuth::ConfigurationError, /resource is not valid UTF-8/)
-      expect { mint(source(http, workload: "caf\xC3\xA9".b)) }
+      expect { mint(source(http, workload: "caf\xC3".b)) }
         .to raise_error(Keycardai::OAuth::ConfigurationError, /workload is not valid UTF-8/)
       expect { mint(source(http), scopes: ["read", "\xff"]) }
         .to raise_error(Keycardai::OAuth::ConfigurationError, /scopes is not valid UTF-8/)
@@ -514,6 +514,25 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
       mint(source(http), scopes: nil)
 
       expect(http.calls.first.params).to include("scopes" => [])
+    end
+
+    it "binary and Latin-1 strings holding valid text are sent as UTF-8, and the caller's strings are unchanged" do
+      FakeAgent.short_tmpdir do |dir|
+        FakeAgent.serve(File.join(dir, "agent.sock")) do |agent|
+          resource = "https://api.acme.test/caf\xC3\xA9".b
+          scope = "lecture-caf\xE9".dup.force_encoding(Encoding::ISO_8859_1)
+          org = "org-caf\xC3\xA9".b
+          subject = described_class.new(socket: agent.path, workload: "caf\xC3\xA9".b, org: org)
+          mint(subject, resource: resource, scopes: [scope])
+
+          request = agent.requests.first
+          expect(request.json).to include("resource" => "https://api.acme.test/café", "scopes" => ["lecture-café"],
+                                          "workload" => "café")
+          expect(request.headers["keycard-org"].b).to eq("org-café".b)
+          expect([resource.encoding, scope.encoding, org.encoding])
+            .to eq([Encoding::BINARY, Encoding::ISO_8859_1, Encoding::BINARY])
+        end
+      end
     end
 
     it "an over-long socket path is a NetworkError naming it" do

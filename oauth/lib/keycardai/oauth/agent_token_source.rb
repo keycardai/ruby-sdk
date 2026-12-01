@@ -85,10 +85,9 @@ module Keycardai
       def resource_token(resource:, scopes: [])
         raise ConfigurationError, "resource is required" if resource.nil? || resource.empty?
 
-        scopes = [] if scopes.nil?
-        validate_request(resource, scopes)
+        request = utf8_request(resource, scopes.nil? ? [] : scopes)
         socket = AgentSocket.resolve(socket: @socket, env: @env)
-        response = issue(socket, resource, scopes)
+        response = issue(socket, request)
         raise error_for(response) unless response.status == 200
 
         token_from(response.body)
@@ -112,19 +111,22 @@ module Keycardai
 
       private
 
-      # org and zone travel as header values, and every string as JSON; a
-      # control character or invalid UTF-8 would otherwise escape as
-      # ArgumentError or JSON::GeneratorError rather than an SDK error.
-      def validate_request(resource, scopes)
+      # The request's strings, each as UTF-8. org and zone travel as header
+      # values, and every string as JSON; a control character or invalid UTF-8
+      # would otherwise escape as ArgumentError or JSON::GeneratorError rather
+      # than an SDK error.
+      def utf8_request(resource, scopes)
         validate_scopes(scopes)
-        strings = { "resource" => [resource], "scopes" => scopes, "workload" => [@workload],
-                    "app_id" => [@app_id], "org" => [@org], "zone" => [@zone] }
-        strings.each do |name, values|
-          raise ConfigurationError, "#{name} is not valid UTF-8" unless values.all? { |v| !v.is_a?(String) || utf8?(v) }
+        request = { "resource" => utf8("resource", resource), "scopes" => scopes.map { |s| utf8("scopes", s) } }
+        { "workload" => @workload, "app_id" => @app_id, "org" => @org, "zone" => @zone }.each do |name, value|
+          request[name] = utf8(name, value)
         end
-        { "org" => @org, "zone" => @zone }.each do |name, value|
-          raise ConfigurationError, "#{name} contains a control character" if CONTROL_CHARACTER.match?(value.to_s)
+        %w[org zone].each do |name|
+          next unless CONTROL_CHARACTER.match?(request[name].to_s)
+
+          raise ConfigurationError, "#{name} contains a control character"
         end
+        request
       end
 
       # A String would otherwise go out as a JSON string where the agent
@@ -135,16 +137,28 @@ module Keycardai
         raise ConfigurationError, "scopes must be an Array of Strings"
       end
 
-      def utf8?(value)
-        value.encode(Encoding::UTF_8).valid_encoding?
+      # A binary string, such as one from String#b, is read as UTF-8 bytes;
+      # a string in another encoding is transcoded. Neither changes the
+      # caller's string.
+      def utf8(name, value)
+        return value unless value.is_a?(String)
+
+        converted = if value.encoding == Encoding::BINARY
+                      value.dup.force_encoding(Encoding::UTF_8)
+                    else
+                      value.encode(Encoding::UTF_8)
+                    end
+        return converted if converted.valid_encoding?
+
+        raise ConfigurationError, "#{name} is not valid UTF-8"
       rescue EncodingError
-        false
+        raise ConfigurationError, "#{name} is not valid UTF-8"
       end
 
-      def issue(socket, resource, scopes)
+      def issue(socket, request)
         client = @http_client || HTTP::UnixSocketClient.new(socket.path)
-        client.post_json(ISSUE_TOKEN_URL, request_body(resource, scopes), headers: request_headers,
-                                                                          timeout: @timeout)
+        client.post_json(ISSUE_TOKEN_URL, request_body(request), headers: request_headers(request),
+                                                                 timeout: @timeout)
       rescue HTTP::UnixSocketClient::BodyTooLargeError
         raise body_too_large
       rescue NetworkError => e
@@ -155,16 +169,19 @@ module Keycardai
         AgentResponseError.new("Keycard agent response body is over #{BODY_LIMIT} bytes")
       end
 
-      def request_body(resource, scopes)
-        body = { "resource" => resource, "scopes" => scopes, "workload" => @workload || "" }
-        body["appId"] = @app_id unless @app_id.nil? || @app_id.empty?
+      def request_body(request)
+        body = { "resource" => request["resource"], "scopes" => request["scopes"],
+                 "workload" => request["workload"] || "" }
+        app_id = request["app_id"]
+        body["appId"] = app_id unless app_id.nil? || app_id.empty?
         body
       end
 
-      def request_headers
+      def request_headers(request)
         headers = { "Content-Type" => "application/json", "Connect-Protocol-Version" => "1" }
-        headers["Keycard-Org"] = @org unless @org.nil? || @org.empty?
-        headers["Keycard-Zone"] = @zone unless @zone.nil? || @zone.empty?
+        { "Keycard-Org" => request["org"], "Keycard-Zone" => request["zone"] }.each do |name, value|
+          headers[name] = value unless value.nil? || value.empty?
+        end
         headers
       end
 
