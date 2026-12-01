@@ -277,9 +277,10 @@ github.get("https://api.github.com/user")
 ```
 
 With no `socket:`, the source reads `KEYCARD_SOCKET`, which `keycard run` sets,
-and otherwise the daemon's default socket, from the process environment. This
-is the one environment read beside `FileTokenSource`'s; pass `socket:` or
-`env:` to keep the process environment out of it. A first request blocks until
+and otherwise the daemon's default socket, from the process environment
+([idiom-profile.md](https://github.com/keycardai/ruby-sdk/blob/main/docs/idiom-profile.md)
+records why). Pass `socket:` or `env:` to keep the process environment out of
+it. A first request blocks until
 the human answers the prompt, so there is no default timeout; pass `timeout:`
 to bound it. A refusal raises `AgentError`, and
 `Keycardai::OAuth.declined?(error)`, `rate_limited?`, `prompter_unavailable?`,
