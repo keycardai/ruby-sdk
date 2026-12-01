@@ -36,6 +36,27 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
   end
 
   describe "Unit Tests" do
+    let(:stub_source) do
+      Class.new do
+        attr_reader :calls
+
+        def initialize(error: nil)
+          @error = error
+          @calls = []
+        end
+
+        def resource_token(resource:, scopes: [])
+          @calls << [resource, scopes]
+          raise @error if @error
+
+          Keycardai::OAuth::TokenResponse.new(access_token: "resource-token", token_type: "Bearer",
+                                              expires_in: nil, scope: nil, issued_token_type: nil,
+                                              refresh_token: nil, id_token: nil, raw: {})
+        end
+      end
+    end
+    let(:resource_http) { FakeHTTPClient.new { |_url, _params| json_response({ "ok" => true }) } }
+
     it "1: one IssueToken POST with the Connect headers and a body carrying resource, scopes, workload" do
       http = agent_http
       mint(source(http, workload: "digest"), scopes: %w[read write])
@@ -284,27 +305,6 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
     end
 
     describe Keycardai::OAuth::ResourceTransport do
-      let(:stub_source) do
-        Class.new do
-          attr_reader :calls
-
-          def initialize(error: nil)
-            @error = error
-            @calls = []
-          end
-
-          def resource_token(resource:, scopes: [])
-            @calls << [resource, scopes]
-            raise @error if @error
-
-            Keycardai::OAuth::TokenResponse.new(access_token: "resource-token", token_type: "Bearer",
-                                                expires_in: nil, scope: nil, issued_token_type: nil,
-                                                refresh_token: nil, id_token: nil, raw: {})
-          end
-        end
-      end
-      let(:resource_http) { FakeHTTPClient.new { |_url, _params| json_response({ "ok" => true }) } }
-
       it "35: the outgoing request carries Authorization: Bearer <token>" do
         source = stub_source.new
         transport = described_class.new(source: source, resource: "https://api.acme.test", scopes: %w[read],
@@ -392,6 +392,87 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
         FakeAgent.serve(File.join(dir, "agent.sock"), ->(_request) { [200, invalid] }) do |agent|
           expect { mint(described_class.new(socket: agent.path)) }
             .to raise_error(Keycardai::OAuth::AgentResponseError, /not valid UTF-8/)
+        end
+      end
+    end
+
+    describe Keycardai::OAuth::ResourceTransport, "origin" do
+      def transport(resource, http: resource_http, source: stub_source.new)
+        described_class.new(source: source, resource: resource, http_client: http)
+      end
+
+      it "45: requests to the resource's origin, in any case and with the default port, carry the token" do
+        subject = transport("https://API.example")
+        subject.get("https://api.example/x")
+        subject.get("https://api.example:443/y")
+
+        expect(resource_http.calls.map { |call| call.headers["Authorization"] })
+          .to eq(["Bearer resource-token"] * 2)
+      end
+
+      it "46: requests to another host, scheme or port are sent unchanged and the source is not called" do
+        source = stub_source.new
+        subject = transport("https://api.example", source: source)
+        %w[https://other.example/x http://api.example/x https://api.example:8443/x].each do |url|
+          subject.get(url, headers: { "Authorization" => "Bearer app" })
+        end
+
+        expect(resource_http.calls.map(&:headers)).to all(eq("Authorization" => "Bearer app"))
+        expect(source.calls).to be_empty
+      end
+
+      it "47: an http resource whose host is not loopback is a configuration error" do
+        source = stub_source.new
+
+        expect { transport("http://api.example", source: source) }
+          .to raise_error(Keycardai::OAuth::ConfigurationError, /not loopback/)
+        expect(source.calls).to be_empty
+        expect(resource_http.calls).to be_empty
+      end
+
+      it "48: an http resource on a loopback host authorizes requests to that origin" do
+        %w[http://localhost:8080 http://127.0.0.1 http://[::1]:3000].each do |resource|
+          http = FakeHTTPClient.new { |_url, _params| json_response({ "ok" => true }) }
+          transport(resource, http: http).get("#{resource}/x")
+
+          expect(http.calls.first.headers).to include("Authorization" => "Bearer resource-token")
+        end
+      end
+
+      it "49: a resource with no https or http origin is a configuration error" do
+        ["urn:example:api", "api.example"].each do |resource|
+          expect { transport(resource) }.to raise_error(Keycardai::OAuth::ConfigurationError, /not an absolute/)
+        end
+      end
+
+      it "50: a request carrying two Authorization headers is sent with one, the token" do
+        transport("https://api.example").get("https://api.example/x",
+                                             headers: { "Authorization" => "Basic a", "authorization" => "Basic b" })
+
+        expect(resource_http.calls.first.headers).to eq("Authorization" => "Bearer resource-token")
+      end
+
+      # NetHTTPClient follows no redirect, so neither hop is sent: the 302
+      # comes back to the caller.
+      {
+        "51: a redirect to another origin" => "https://other.example/x",
+        "52: a redirect to another path on the resource's origin" => "/next"
+      }.each do |label, location|
+        it "#{label} is not followed by the usual client" do
+          paths = []
+          server = RawHTTPServer.new do |_method, path|
+            paths << path
+            "HTTP/1.1 302 Found\r\nLocation: #{location}\r\nContent-Length: 0\r\n\r\n"
+          end
+          source = stub_source.new
+          http = Keycardai::OAuth::HTTP::NetHTTPClient.new
+          response = transport(server.url, http: http, source: source).get(server.url("/start"))
+
+          expect(response.status).to eq(302)
+          expect(paths).to eq(["/start"])
+          expect(source.calls.size).to eq(1)
+        ensure
+          server&.close
         end
       end
     end

@@ -276,6 +276,11 @@ github = Keycardai::OAuth::ResourceTransport.new(
 github.get("https://api.github.com/user")
 ```
 
+The transport sets the token only on a request to the resource's origin, its
+scheme, host and port, and sends any other request unchanged. The resource
+must be an `https` URL, or `http` on a loopback host. A replacement
+`http_client:` must not follow a redirect to another origin.
+
 With no `socket:`, the source reads `KEYCARD_SOCKET`, which `keycard run` sets,
 and otherwise the daemon's default socket, from the process environment
 ([idiom-profile.md](https://github.com/keycardai/ruby-sdk/blob/main/docs/idiom-profile.md)
