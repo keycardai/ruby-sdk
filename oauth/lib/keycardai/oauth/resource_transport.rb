@@ -34,8 +34,8 @@ module Keycardai
       #   replacement must not follow a redirect to another origin, which
       #   would carry the token there.
       # @raise [ConfigurationError] a missing source or resource, a resource
-      #   with no https or http origin, or an http resource whose host is not
-      #   loopback
+      #   with no https or http origin (a URN, or no host), one with userinfo
+      #   or a fragment, or an http resource whose host is not loopback
       def initialize(source: nil, resource: nil, scopes: [], http_client: HTTP::NetHTTPClient.new)
         raise ConfigurationError, "ResourceTransport requires a source" if source.nil?
         raise ConfigurationError, "ResourceTransport requires a resource" if resource.nil? || resource.empty?
@@ -65,7 +65,7 @@ module Keycardai
       private
 
       def authorize(url, headers)
-        return headers unless Origin.of(url) == @origin
+        return headers unless origin_of(url) == @origin
 
         token = @source.resource_token(resource: @resource, scopes: @scopes)
         headers.reject { |name, _| name.to_s.casecmp?("authorization") }
@@ -75,44 +75,46 @@ module Keycardai
       # Without an origin the transport could never attach its token, so
       # every request would go out unauthenticated without a word.
       def resource_origin(resource)
-        origin = Origin.of(resource) ||
-                 raise(ConfigurationError, "ResourceTransport resource #{resource.inspect} is not an absolute " \
-                                           "https or http URL with a host")
-        return origin unless origin.scheme == "http" && !origin.loopback?
-
-        raise ConfigurationError, "ResourceTransport resource #{resource.inspect} is http, and its host is not " \
-                                  "loopback; use https"
+        identifier = ResourceIdentifier.parse(resource)
+        if identifier.urn?
+          raise ConfigurationError, "ResourceTransport resource #{resource.inspect} is a URN, which has no origin; " \
+                                    "use an https URL"
+        end
+        uri = URI.parse(resource)
+        if uri.scheme == "http" && !loopback?(uri.hostname)
+          raise ConfigurationError, "ResourceTransport resource #{resource.inspect} is http, and its host is not " \
+                                    "loopback; use https"
+        end
+        identifier.origin.downcase
       end
 
-      # A URL's scheme, host and port, with the scheme and host downcased and
-      # the scheme's default port filled in, so equal origins compare equal.
-      Origin = Data.define(:scheme, :host, :port) do
-        # @return [Origin, nil] nil unless +url+ is an https or http URL with
-        #   a host
-        def self.of(url)
-          uri = URI.parse(url.to_s)
-          scheme = uri.scheme.to_s.downcase
-          # hostname, unlike host, drops the brackets around an IPv6 literal.
-          host = uri.hostname.to_s.downcase
-          return nil unless %w[https http].include?(scheme) && !host.empty?
+      # hostname, unlike host, drops the brackets around an IPv6 literal.
+      def loopback?(hostname)
+        return true if hostname.casecmp?("localhost")
 
-          new(scheme: scheme, host: host, port: uri.port)
-        rescue URI::InvalidURIError
-          nil
-        end
-
-        def loopback?
-          return true if host == "localhost"
-
-          address = IPAddr.new(host)
-          address.ipv4? ? LOOPBACK_V4.include?(address) : address == LOOPBACK_V6
-        rescue IPAddr::InvalidAddressError
-          false
-        end
+        address = IPAddr.new(hostname)
+        address.ipv4? ? LOOPBACK_V4.include?(address) : address == LOOPBACK_V6
+      rescue IPAddr::InvalidAddressError
+        false
       end
+
+      # A request URL's origin, as ResourceIdentifier formats a resource's,
+      # with the host downcased: URI keeps the host's case. nil unless the URL
+      # is http or https with a host. ResourceIdentifier.parse is not used
+      # here, since it raises for a URL a caller may still send, such as one
+      # with userinfo.
+      def origin_of(url)
+        uri = URI.parse(url.to_s)
+        return nil unless uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
+
+        ResourceIdentifier.format_origin(uri).downcase
+      rescue URI::InvalidURIError
+        nil
+      end
+
       LOOPBACK_V4 = IPAddr.new("127.0.0.0/8")
       LOOPBACK_V6 = IPAddr.new("::1")
-      private_constant :Origin, :LOOPBACK_V4, :LOOPBACK_V6
+      private_constant :LOOPBACK_V4, :LOOPBACK_V6
     end
   end
 end

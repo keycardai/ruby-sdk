@@ -54,11 +54,13 @@ module Keycardai
       end
       private_class_method :parse_http, :validate_http_uri!, :http_with_host?
 
+      # The scheme, host and port of +uri+, with a default port left out. The
+      # host keeps the case URI gives it. ResourceTransport compares request
+      # origins with this.
       def self.format_origin(uri)
         port = uri.port && uri.port != uri.default_port ? ":#{uri.port}" : ""
         "#{uri.scheme}://#{uri.host}#{port}"
       end
-      private_class_method :format_origin
 
       def self.empty_or_root_path?(path)
         path.nil? || path.empty? || path == "/"

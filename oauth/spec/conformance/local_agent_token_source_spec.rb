@@ -441,7 +441,7 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
 
       it "49: a resource with no https or http origin is a configuration error" do
         ["urn:example:api", "api.example"].each do |resource|
-          expect { transport(resource) }.to raise_error(Keycardai::OAuth::ConfigurationError, /not an absolute/)
+          expect { transport(resource) }.to raise_error(Keycardai::OAuth::ConfigurationError, /URN|absolute/)
         end
       end
 
