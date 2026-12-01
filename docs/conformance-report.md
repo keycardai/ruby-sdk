@@ -11,7 +11,7 @@ run the hermetic checks and where to find current live coverage.
 | Gems | `keycardai-oauth`, `keycardai-mcp`, `keycardai-a2a` |
 | Capability specs covered | 24 of 27, 2 excluded on purpose, with `delegated-access/as-itself` not covered |
 | Partial coverage | `authorization-code-pkce` rows 8 to 11, 19, and 22 (the stateless web-app begin/complete pair) are unshipped; Ruby covers the flow's building blocks, refresh and the code exchange with a credential, and the loopback `authenticate` |
-| RSpec examples | 900 across the three gems, including 28 for credential discovery and 81 for the local agent token source |
+| RSpec examples | 902 across the three gems, including 28 for credential discovery and 83 for the local agent token source |
 | Historical live-zone integration rows | 13 passed against a real zone; 2 credential discovery and 7 token introspection rows were not run |
 | A2A delegation checks | 11 of 11 hermetic, plus a historical live run |
 | MCP server end-to-end checks | 8 of 8 hermetic, against the official `mcp` gem |
@@ -47,7 +47,7 @@ which are labelled without a row number.
 | `application-credentials/credential-discovery` | `credential_discovery_spec.rb` | 28 (24 unit rows) |
 | `delegated-access/access-context` | `access_context_spec.rb` | 19 |
 | `delegated-access/impersonation` | `impersonation_spec.rb` | 5 |
-| `delegated-access/local-agent-token-source` | `local_agent_token_source_spec.rb` | 81 (unit rows 19 to 23 cover an SDK-side cache, which Ruby does not keep; integration rows run against a fake agent) |
+| `delegated-access/local-agent-token-source` | `local_agent_token_source_spec.rb` | 83 (unit rows 19 to 23 cover an SDK-side cache, which Ruby does not keep; integration rows run against a fake agent) |
 | `multi-zone-and-ops/multi-zone-support` | `multi_zone_support_spec.rb` | 6 |
 
 ### keycardai-mcp
