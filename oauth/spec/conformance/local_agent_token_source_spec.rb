@@ -4,6 +4,10 @@
 # specs/delegated-access/local-agent-token-source.md. Each example maps to a row
 # of the spec's Unit Tests or Integration Tests table. Rows 19 to 23 cover an
 # SDK-side token cache, which this SDK does not keep, so they have no example.
+# Row 53 applies only where the transport wraps a client that cannot be relied
+# on to drop Authorization on a cross-origin redirect; NetHTTPClient follows
+# none, and the http_client interface has no redirect mode to set, so it has
+# no example either.
 RSpec.describe Keycardai::OAuth::AgentTokenSource do
   let(:oauth) { Keycardai::OAuth }
   let(:issue_token_path) { "/keycard.agent.v1.AgentService/IssueToken" }
