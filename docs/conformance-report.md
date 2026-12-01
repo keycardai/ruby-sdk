@@ -47,7 +47,7 @@ which are labelled without a row number.
 | `application-credentials/credential-discovery` | `credential_discovery_spec.rb` | 28 (24 unit rows) |
 | `delegated-access/access-context` | `access_context_spec.rb` | 19 |
 | `delegated-access/impersonation` | `impersonation_spec.rb` | 5 |
-| `delegated-access/local-agent-token-source` | `local_agent_token_source_spec.rb` | 66 (unit rows 19 to 23 cover an SDK-side cache, which Ruby does not keep; integration rows run against a fake agent) |
+| `delegated-access/local-agent-token-source` | `local_agent_token_source_spec.rb` | 71 (unit rows 19 to 23 cover an SDK-side cache, which Ruby does not keep; integration rows run against a fake agent) |
 | `multi-zone-and-ops/multi-zone-support` | `multi_zone_support_spec.rb` | 6 |
 
 ### keycardai-mcp
