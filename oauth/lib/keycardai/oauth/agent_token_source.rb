@@ -70,11 +70,12 @@ module Keycardai
       # answers, which on a first request means until the human does.
       #
       # @param resource [String] RFC 8707 resource indicator, sent exactly as given
-      # @param scopes [Array<String>] sent exactly as given
+      # @param scopes [Array<String>, nil] sent exactly as given; nil is sent as
+      #   an empty list
       # @return [TokenResponse] +expires_in+ is nil when the agent sent no
       #   expiry; +scope+ is nil unless the agent reported the grant
-      # @raise [ConfigurationError] an empty resource, scopes that is not an
-      #   Array of Strings, a control character in org or zone, a string that
+      # @raise [ConfigurationError] an empty resource, scopes that is neither
+      #   nil nor an Array of Strings, a control character in org or zone, a string that
       #   is not valid UTF-8, or a default socket that cannot be resolved
       # @raise [NetworkError] the socket cannot be reached; names the path
       # @raise [AgentError] the agent refused
@@ -84,6 +85,7 @@ module Keycardai
       def resource_token(resource:, scopes: [])
         raise ConfigurationError, "resource is required" if resource.nil? || resource.empty?
 
+        scopes = [] if scopes.nil?
         validate_request(resource, scopes)
         socket = AgentSocket.resolve(socket: @socket, env: @env)
         response = issue(socket, resource, scopes)

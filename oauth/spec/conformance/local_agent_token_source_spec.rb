@@ -499,7 +499,7 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
       expect(http.calls).to be_empty
     end
 
-    ["read", nil, ["read", :write]].each do |scopes|
+    ["read", ["read", :write], { "read" => true }].each do |scopes|
       it "requested scopes of #{scopes.inspect} are a configuration error and nothing is sent" do
         http = agent_http
 
@@ -507,6 +507,13 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
           .to raise_error(Keycardai::OAuth::ConfigurationError, /scopes must be an Array of Strings/)
         expect(http.calls).to be_empty
       end
+    end
+
+    it "nil scopes are sent as an empty list" do
+      http = agent_http
+      mint(source(http), scopes: nil)
+
+      expect(http.calls.first.params).to include("scopes" => [])
     end
 
     it "an over-long socket path is a NetworkError naming it" do
