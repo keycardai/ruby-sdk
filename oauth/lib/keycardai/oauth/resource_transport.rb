@@ -23,28 +23,40 @@ module Keycardai
     # bounded however +http_client+ bounds it.
     #
     # The origin check covers the request the transport is handed, not a
-    # redirect the client follows from it. NetHTTPClient follows none.
+    # redirect the client follows from it, so +http_client+ must declare that
+    # it follows none: +follows_redirects?+ returning false, as NetHTTPClient
+    # and UnixSocketClient do. A client that follows redirects, or does not
+    # say, is refused at construction, since a redirect to another origin
+    # could carry the token there.
     class ResourceTransport
       # @param source [#resource_token] mints the token
       # @param resource [String] the resource indicator every request is
       #   authorized against: an https URL, or an http URL whose host is
       #   loopback (localhost, 127.0.0.0/8, or ::1)
       # @param scopes [Array<String>] requested alongside the resource
-      # @param http_client [#get, #post_form, #post_json] sends the request. A
-      #   replacement must not follow a redirect to another origin, which
-      #   would carry the token there.
+      # @param http_client [#get, #post_form, #post_json, #follows_redirects?]
+      #   sends the request; +follows_redirects?+ must return false
       # @raise [ConfigurationError] a missing source or resource, a resource
       #   with no https or http origin (a URN, or no host), one with userinfo
-      #   or a fragment, or an http resource whose host is not loopback
+      #   or a fragment, an http resource whose host is not loopback, or an
+      #   http_client that follows redirects or does not say
       def initialize(source: nil, resource: nil, scopes: [], http_client: HTTP::NetHTTPClient.new)
         raise ConfigurationError, "ResourceTransport requires a source" if source.nil?
         raise ConfigurationError, "ResourceTransport requires a resource" if resource.nil? || resource.empty?
 
         @origin = resource_origin(resource)
+        check_no_redirects(http_client)
         @source = source
         @resource = resource
         @scopes = scopes
         @http_client = http_client
+      end
+
+      # A transport follows no redirects, since its client follows none.
+      #
+      # @return [false]
+      def follows_redirects?
+        false
       end
 
       # @return [HTTP::Response]
@@ -86,6 +98,14 @@ module Keycardai
                                     "loopback; use https"
         end
         identifier.origin.downcase
+      end
+
+      # Fails closed: only an explicit false is accepted.
+      def check_no_redirects(http_client)
+        return if http_client.respond_to?(:follows_redirects?) && http_client.follows_redirects? == false
+
+        raise ConfigurationError, "ResourceTransport http_client must follow no redirects and say so: " \
+                                  "#{http_client.class}#follows_redirects? must return false"
       end
 
       # hostname, unlike host, drops the brackets around an IPv6 literal.

@@ -456,6 +456,34 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
         expect(resource_http.calls.first.headers).to eq("Authorization" => "Bearer resource-token")
       end
 
+      it "51: an http_client that follows redirects, or does not say, is a configuration error" do
+        following = FakeHTTPClient.new { |_url, _params| json_response({}) }
+        following.define_singleton_method(:follows_redirects?) { true }
+        undeclared = Object.new.tap do |client|
+          client.define_singleton_method(:get) { |*| raise "not called" }
+        end
+        silent = FakeHTTPClient.new { |_url, _params| json_response({}) }
+        silent.define_singleton_method(:follows_redirects?) { nil }
+
+        [following, undeclared, silent].each do |http|
+          source = stub_source.new
+
+          expect { transport("https://api.example", http: http, source: source) }
+            .to raise_error(Keycardai::OAuth::ConfigurationError, /follows_redirects\? must return false/)
+          expect(source.calls).to be_empty
+        end
+      end
+
+      it "51: NetHTTPClient, UnixSocketClient and another transport are accepted as the http_client" do
+        inner = transport("https://api.example")
+        clients = [Keycardai::OAuth::HTTP::NetHTTPClient.new,
+                   Keycardai::OAuth::HTTP::UnixSocketClient.new("/unused.sock"), inner]
+
+        clients.each do |http|
+          expect { transport("https://api.example", http: http) }.not_to raise_error
+        end
+      end
+
       # NetHTTPClient follows no redirect, so neither hop is sent: the 302
       # comes back to the caller.
       {

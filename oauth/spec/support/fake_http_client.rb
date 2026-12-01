@@ -17,6 +17,10 @@ class FakeHTTPClient
     @mutex = Mutex.new
   end
 
+  def follows_redirects?
+    false
+  end
+
   def get(url, headers: {}, timeout: nil)
     record(:get, url, nil, headers, timeout)
     @handler.call(url, nil)

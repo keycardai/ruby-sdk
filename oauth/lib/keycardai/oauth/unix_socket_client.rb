@@ -52,6 +52,13 @@ module Keycardai
           @socket_path = socket_path
         end
 
+        # Each request is one exchange; a redirect is returned, not followed.
+        #
+        # @return [false]
+        def follows_redirects?
+          false
+        end
+
         # @param url [String]
         # @param headers [Hash{String => String}]
         # @param timeout [Numeric, nil] seconds the whole exchange may take: the
