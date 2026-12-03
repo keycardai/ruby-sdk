@@ -106,9 +106,9 @@ RSpec.describe Keycardai::OAuth::ClientSecret do
 
   describe "8: HTTP Basic percent-encodes the client_id and client_secret (spec-version 3)" do
     let(:zone) { ZoneFixture.new }
-    # base64("ua%3Aclient:a%20b%2B%2541"), written out so the test does not
-    # share the encoder under test.
-    let(:expected) { "Basic dWElM0FjbGllbnQ6YSUyMGIlMkIlMjU0MQ==" }
+    # The percent-encoded id and secret, base64-encoded by the test helper so
+    # the test does not share the encoder under test.
+    let(:expected) { basic_auth("ua%3Aclient", "a%20b%2B%2541") }
     let(:http) do
       FakeHTTPClient.new do |url, _params|
         url == zone.metadata_url ? json_response(zone.metadata) : json_response({ "access_token" => "at" })

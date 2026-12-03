@@ -61,7 +61,7 @@ RSpec.describe "Application credential discovery" do
     with_process_env(client_env) do
       credential = Keycardai::OAuth.discover_application_credential
       expect(credential).to be_a(Keycardai::OAuth::ClientSecret)
-      expect(credential.authorization_header).to eq("Basic Y2lkOmNsaWVudC1zZWNyZXQ=")
+      expect(credential.authorization_header).to eq(basic_auth("cid", "client-secret"))
     end
   end
 
@@ -148,7 +148,7 @@ RSpec.describe "Application credential discovery" do
       env = { "KEYCARD_CLIENT_ID" => "map-client", "KEYCARD_CLIENT_SECRET" => "map-secret" }
       credential = discover(env)
       expect(credential).to be_a(Keycardai::OAuth::ClientSecret)
-      expect(credential.authorization_header).to eq("Basic bWFwLWNsaWVudDptYXAtc2VjcmV0")
+      expect(credential.authorization_header).to eq(basic_auth("map-client", "map-secret"))
     end
   end
 
