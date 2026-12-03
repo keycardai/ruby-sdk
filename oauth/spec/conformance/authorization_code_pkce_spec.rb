@@ -30,6 +30,52 @@ RSpec.describe "Authorization code with PKCE" do
     Keycardai::OAuth.exchange_authorization_code(zone.issuer, http_client: http, **defaults, **options)
   end
 
+  [
+    ["explicit", "", { scope: "openid offline_access" }, ["openid offline_access"]],
+    ["foreground", "?scope=openid%20offline_access", { scope: "openid" }, ["openid"]],
+    ["omitted", "", {}, []],
+    ["inherited", "?scope=openid%20offline_access", {}, ["openid offline_access"]]
+  ].each do |name, query, options, expected|
+    it "36: sends or preserves #{name} scope for authorize and authenticate" do
+      endpoint = "#{zone.issuer}/oauth/authorize#{query}"
+      direct = Keycardai::OAuth.build_authorize_url(
+        endpoint, client_id: "cid", redirect_uri: "http://127.0.0.1/callback", code_challenge: "challenge", **options
+      )
+      discovery = FakeHTTPClient.new do |_url, _params|
+        json_response(zone.metadata.merge("authorization_endpoint" => endpoint))
+      end
+      browser_url = nil
+      stopped = Class.new(StandardError)
+      browser = lambda do |url|
+        browser_url = url
+        raise stopped
+      end
+
+      expect do
+        Keycardai::OAuth.authenticate(
+          issuer: zone.issuer, client_id: "cid", port: 0, http_client: discovery, browser_opener: browser, **options
+        )
+      end.to raise_error(stopped)
+
+      [direct, browser_url].each do |url|
+        expect(URI.decode_www_form(URI(url).query).filter_map { |key, value| value if key == "scope" }).to eq(expected)
+      end
+    end
+  end
+
+  [
+    ["offline scope without a refresh token", { "scope" => "openid offline_access" }, %w[openid offline_access]],
+    ["foreground scope with a refresh token", { "scope" => "openid", "refresh_token" => "rt" }, ["openid"]],
+    ["no scope with a refresh token", { "refresh_token" => "rt" }, nil]
+  ].each do |name, fields, expected|
+    it "36: reports #{name} from the token response" do
+      result = exchange(token_http(token_payload.merge(fields)), client_id: "cid")
+
+      expect(result.scope).to eq(expected)
+      expect(result.refresh_token).to eq(fields["refresh_token"])
+    end
+  end
+
   it "1: generates a 43-128 character unreserved-character verifier" do
     default_verifier = Keycardai::OAuth::PKCE.generate_code_verifier
     shortest = Keycardai::OAuth::PKCE.generate_code_verifier(length: 43)
@@ -241,6 +287,34 @@ RSpec.describe "Authorization code with PKCE" do
   def refresh(http, **options)
     Keycardai::OAuth.refresh_authorization(zone.issuer, refresh_token: "rt1", client_id: "cid", http_client: http,
                                                         **options)
+  end
+
+  [
+    ["explicit offline scope", { scopes: ["offline_access"] }, "openid", ["offline_access"]],
+    ["explicit multiple scopes", { scopes: %w[openid offline_access] }, "offline_access", ["openid offline_access"]],
+    ["empty scopes", { scopes: [] }, "offline_access", []],
+    ["omitted scopes", {}, "offline_access", []]
+  ].each do |name, options, prior_scope, expected|
+    it "37: refreshes with #{name} and leaves missing response scope unset" do
+      http = FakeHTTPClient.new do |url, params|
+        if url == zone.metadata_url
+          json_response(zone.metadata)
+        elsif params.to_h.fetch("grant_type") == "authorization_code"
+          json_response(token_payload.merge("scope" => prior_scope, "refresh_token" => "rt"))
+        else
+          json_response({ "access_token" => "renewed", "refresh_token" => "rotated" })
+        end
+      end
+      grant = exchange(http, client_id: "cid")
+      expect(grant.scope).to eq([prior_scope])
+
+      result = refresh(http, refresh_token: grant.refresh_token, **options)
+
+      refresh_call = http.calls.select { |call| call.url == zone.token_url }.last
+      expect(refresh_call.params.to_h).to include("grant_type" => "refresh_token", "refresh_token" => "rt")
+      expect(refresh_call.params.filter_map { |key, value| value if key == "scope" }).to eq(expected)
+      expect(result).to have_attributes(access_token: "renewed", refresh_token: "rotated", scope: nil)
+    end
   end
 
   it "15: sends one resource parameter per entry and space-joins scopes" do
