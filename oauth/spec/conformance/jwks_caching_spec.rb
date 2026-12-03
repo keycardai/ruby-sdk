@@ -262,6 +262,55 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       expect(key.public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
       expect(http.request_count(zone.jwks_url)).to eq(1)
     end
+
+    def key_after(zone, first)
+      keys = [first, *zone.jwks["keys"]]
+      http = zone.http_client(zone.jwks_url => -> { json_response({ "keys" => keys }) })
+      keyring(http).key(zone.issuer, "k1")
+    end
+
+    it "skips a same-kid EC key before the RSA signing key" do
+      zone = ZoneFixture.new(kids: ["k1"])
+      ec = OpenSSL::PKey::EC.generate("prime256v1")
+      jwk = JWT::JWK.new(ec, kid: "k1").export.transform_keys(&:to_s)
+
+      expect(key_after(zone, jwk).public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
+    end
+
+    it "skips a same-kid RSA entry with an invalid base64url modulus" do
+      zone = ZoneFixture.new(kids: ["k1"])
+      jwk = zone.jwks["keys"].first.merge("n" => "!")
+
+      expect(key_after(zone, jwk).public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
+    end
+
+    it "skips an off-curve EC entry without attempting to import it" do
+      zone = ZoneFixture.new(kids: ["k1"])
+      coordinate = JWT::Base64.url_encode("\x00" * 32)
+      jwk = { "kty" => "EC", "kid" => "k1", "crv" => "P-256", "x" => coordinate, "y" => coordinate }
+      allow(JWT::JWK).to receive(:import).and_call_original
+
+      expect(key_after(zone, jwk).public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
+      expect(JWT::JWK).not_to have_received(:import).with(hash_including(kty: "EC"))
+    end
+
+    it "skips a same-kid RSA entry when OpenSSL cannot import it" do
+      zone = ZoneFixture.new(kids: ["k1"])
+      jwk = zone.jwks["keys"].first.merge("n" => "AA")
+      allow(JWT::JWK).to receive(:import).and_call_original
+      allow(JWT::JWK).to receive(:import).with(hash_including(n: "AA")).and_raise(OpenSSL::PKey::RSAError)
+
+      expect(key_after(zone, jwk).public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
+    end
+
+    { "use" => "enc", "alg" => "PS256" }.each do |member, value|
+      it "skips a same-kid RSA key with #{member}=#{value}" do
+        zone = ZoneFixture.new(kids: %w[k1 other])
+        jwk = zone.jwks["keys"].last.merge("kid" => "k1", member => value)
+
+        expect(key_after(zone, jwk).public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
+      end
+    end
   end
 
   describe "bounded cache" do

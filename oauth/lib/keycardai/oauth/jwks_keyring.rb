@@ -2,6 +2,7 @@
 
 require "json"
 require "jwt"
+require "openssl"
 require "uri"
 
 module Keycardai
@@ -109,8 +110,7 @@ module Keycardai
       end
 
       def resolve(issuer, kid)
-        jwks_uri = resolve_jwks_uri(issuer)
-        key = key_from_set(kid, jwks_uri)
+        key = key_from_set(kid, resolve_jwks_uri(issuer))
         raise JWKSKeyNotFoundError, "kid #{kid.inspect} not found in JWKS for #{issuer}" unless key
 
         key.tap { cache_key(issuer, kid, key) }
@@ -132,11 +132,12 @@ module Keycardai
 
       def find_key(keys, kid)
         keys.each do |jwk|
-          next unless jwk["kid"] == kid
+          next unless [jwk["kid"], jwk["kty"]] == [kid, "RSA"] &&
+                      [jwk.fetch("use", "sig"), jwk.fetch("alg", "RS256")] == %w[sig RS256]
 
           key = JWT::JWK.import(jwk.transform_keys(&:to_sym)).verify_key
-          return key if key
-        rescue JWT::JWKError, ArgumentError
+          return key if key.is_a?(OpenSSL::PKey::RSA)
+        rescue JWT::JWKError, JWT::Base64DecodeError, OpenSSL::OpenSSLError, ArgumentError
           next
         end
         nil
