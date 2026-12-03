@@ -8,7 +8,7 @@ A monorepo of three independently versioned gems, namespace `Keycardai`. Ruby >=
 
 Gems (dependency direction in parentheses):
 
-- `oauth/` (`keycardai-oauth`, `Keycardai::OAuth`): OAuth 2.0 primitives, token verification, application credentials, `AccessContext`. Runtime dep: `jwt`. Depends on no sibling.
+- `oauth/` (`keycardai-oauth`, `Keycardai::OAuth`): OAuth 2.0 primitives, token verification, application credentials, `AccessContext`. Runtime deps: `base64`, `jwt`. Depends on no sibling.
 - `mcp/` (`keycardai-mcp`, `Keycardai::MCP`): MCP server auth at the Rack seam (depends on oauth, `rack`). Wraps no MCP SDK.
 - `a2a/` (`keycardai-a2a`, `Keycardai::A2A`): agent-to-agent delegation client (depends on oauth). No community A2A gems.
 - `examples/`: `mcp-server`, `a2a-delegation`, `device-authorization`, each with its own Gemfile using `path:` to the gems. Excluded from RuboCop.
