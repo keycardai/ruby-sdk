@@ -5,7 +5,7 @@ require "time"
 require "tmpdir"
 
 # Conformance suite for keycard-sdk-spec specs/oauth-client/device-authorization.md
-# at spec-version 4. Each example names the row of the spec's Unit Tests table
+# at spec-version 13. Each example names the row of the spec's Unit Tests table
 # it covers. Ruby errors have no retryable signal (SDK-6), so the rows that
 # say "retryable" check the error class, code, and HTTP status instead.
 RSpec.describe Keycardai::OAuth::DeviceAuthorizationClient do
@@ -91,6 +91,21 @@ RSpec.describe Keycardai::OAuth::DeviceAuthorizationClient do
   end
 
   describe "request device authorization" do
+    [
+      ["explicit offline scope", { scopes: %w[openid offline_access] }, ["openid offline_access"]],
+      ["foreground scope", { scopes: ["openid"] }, ["openid"]],
+      ["empty scopes", { scopes: [] }, []],
+      ["omitted scopes", {}, []]
+    ].each do |name, options, expected|
+      it "39: sends only the listed scopes with #{name}" do
+        http = zone_http
+        client(http).request_device_authorization(**options)
+
+        call = sole_call(http, zone.device_authorization_url)
+        expect(call.params.filter_map { |key, value| value if key == "scope" }).to eq(expected)
+      end
+    end
+
     it "1: POSTs the credential's headers and form fields, a space-joined scope, and one resource per entry" do
       http = zone_http
       client(http, client_id: nil, credential: recording_credential)
@@ -420,6 +435,34 @@ RSpec.describe Keycardai::OAuth::DeviceAuthorizationClient do
   end
 
   describe "poll once" do
+    ["openid offline_access", "openid"].each do |scope|
+      it "40: reports granted #{scope} independently of the refresh token" do
+        http = zone_http(polls: [json_response(token_payload.merge("scope" => scope))])
+
+        token = client(http).poll_token(authorization)
+
+        expect(token).to have_attributes(scope: scope.split, refresh_token: "rt_device")
+      end
+    end
+
+    it "41: refreshes a device grant without inferring an omitted scope" do
+      http = zone_http(polls: [
+                         json_response(token_payload.merge("scope" => "openid")),
+                         json_response({ "access_token" => "renewed", "refresh_token" => "rotated" })
+                       ])
+      grant = client(http).poll_token(authorization)
+      expect(grant.scope).to eq(["openid"])
+
+      result = Keycardai::OAuth.refresh_authorization(
+        zone.issuer, client_id: "cid", refresh_token: grant.refresh_token, scopes: ["offline_access"], http_client: http
+      )
+
+      refresh_call = http.calls.select { |call| call.url == zone.token_url }.last
+      expect(refresh_call.params.to_h).to include("grant_type" => "refresh_token", "refresh_token" => "rt_device")
+      expect(refresh_call.params.filter_map { |key, value| value if key == "scope" }).to eq(["offline_access"])
+      expect(result).to have_attributes(access_token: "renewed", refresh_token: "rotated", scope: nil)
+    end
+
     it "does not open a connection when the proxy lookup exhausts the poll budget" do
       stub_const("ENV", { "http_proxy" => "http://127.0.0.1:3128" })
       elapsed = 0.0
