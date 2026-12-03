@@ -498,7 +498,7 @@ RSpec.describe Keycardai::OAuth::DeviceAuthorizationClient do
       token = client(http, client_id: nil, credential: credential, timeout: 0.2).poll_token(authorization)
 
       expect(token.access_token).to eq("at_device")
-      expect(sole_call(http, zone.token_url).headers.fetch("Authorization")).to eq("Basic Y2lkOnNlY3JldA==")
+      expect(sole_call(http, zone.token_url).headers.fetch("Authorization")).to eq(basic_auth("cid", "secret"))
     end
 
     it "does not call a credential's own reflection method before authenticating" do

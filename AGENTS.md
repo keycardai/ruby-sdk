@@ -62,6 +62,7 @@ Conventional commits. Squash merges, so the PR title carries the scope. Details 
 
 - Gem specs, CI and examples' default runs are hermetic only: no live Keycard zone. The [Template Eval](https://github.com/keycardai/templates/blob/main/eval/README.md) owns live coverage for MCP and A2A.
 - `examples/device-authorization/bin/device-login` is a manual example, not a CI check. Do not add live runners or wire them into CI; the hermetic `bin/selftest` in each example is the check to keep green.
+- Never put encoded credentials in test source. Build `Authorization: Basic …` values when the test runs, with the shared helper `basic_auth(id, secret)` (`oauth/spec/support/basic_auth.rb`) or `["id:secret"].pack("m0")` on the plain id and secret. Where a spec row writes `base64("…")`, keep it as a call, not a precomputed string. Secret scanners flag `Basic <base64>` literals even for fake credentials.
 
 ## Idioms and gotchas
 

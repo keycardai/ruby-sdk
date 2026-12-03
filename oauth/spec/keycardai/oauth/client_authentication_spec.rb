@@ -4,7 +4,7 @@ require "pp"
 
 RSpec.describe Keycardai::OAuth::ClientAuthentication do
   authentication = described_class.new(
-    headers: { "Authorization" => "Basic aWQ6c2VjcmV0" },
+    headers: { "Authorization" => basic_auth("id", "secret") },
     params: { "client_assertion_type" => "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
               "client_assertion" => "eyJhbGciOiJSUzI1NiJ9.e30.c2lnbmF0dXJl" }
   )
@@ -22,7 +22,7 @@ RSpec.describe Keycardai::OAuth::ClientAuthentication do
   end
 
   it "keeps the values for the request" do
-    expect(authentication.headers).to eq({ "Authorization" => "Basic aWQ6c2VjcmV0" })
+    expect(authentication.headers).to eq({ "Authorization" => basic_auth("id", "secret") })
     expect(authentication.params["client_assertion"]).to eq("eyJhbGciOiJSUzI1NiJ9.e30.c2lnbmF0dXJl")
   end
 end
