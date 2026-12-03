@@ -137,7 +137,7 @@ module Keycardai
 
           key = JWT::JWK.import(jwk.transform_keys(&:to_sym)).verify_key
           return key if key.is_a?(OpenSSL::PKey::RSA)
-        rescue JWT::JWKError, JWT::Base64DecodeError, OpenSSL::OpenSSLError, ArgumentError
+        rescue JWT::DecodeError, OpenSSL::OpenSSLError, ArgumentError
           next
         end
         nil
