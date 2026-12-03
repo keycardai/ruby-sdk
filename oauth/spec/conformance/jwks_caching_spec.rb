@@ -200,6 +200,59 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect(http.request_count(zone.jwks_url)).to eq(4)
   end
 
+  # Rows 21 to 23 (SDK-190): entries the SDK can't use are skipped when the set
+  # is read and never fail the fetch; a kid naming only such an entry is absent.
+  context "with key types the SDK can't use" do
+    let(:akp_jwk) { { "kty" => "AKP", "alg" => "ML-DSA-44", "kid" => "k2", "pub" => "q83vEjRWeJA" } }
+
+    def zone_with(*extra)
+      ZoneFixture.new(kids: ["k1"]).tap do |z|
+        z.define_singleton_method(:jwks) { { "keys" => super()["keys"] + extra } }
+      end
+    end
+
+    it "21: a JWKS holding an RSA key and an AKP (ML-DSA) key fetches, and k1 returns the RSA key" do
+      zone = zone_with(akp_jwk)
+
+      key = keyring(zone.http_client).key(zone.issuer, "k1")
+
+      expect(key.public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
+    end
+
+    it "22: a lookup for the AKP kid raises key-not-found, not a fetch error" do
+      zone = zone_with(akp_jwk)
+
+      expect { keyring(zone.http_client).key(zone.issuer, "k2") }
+        .to raise_error(Keycardai::OAuth::JWKSKeyNotFoundError)
+    end
+
+    it "22: verifying a token whose header names the AKP kid fails with key-not-found, not a fetch error" do
+      zone = zone_with(akp_jwk)
+      verifier = Keycardai::OAuth::JWTVerifier.new(issuers: zone.issuer, keyring: keyring(zone.http_client))
+      token = zone.token({}, kid: "k1", header_overrides: { "kid" => "k2" })
+
+      expect { verifier.verify(token) }.to raise_error(Keycardai::OAuth::JWKSKeyNotFoundError)
+    end
+
+    it "23: an unregistered kty, an OKP key, and an RSA entry missing n don't stop k1 from resolving" do
+      zone = zone_with(
+        { "kty" => "XYZ", "kid" => "k3" },
+        { "kty" => "OKP", "crv" => "Ed25519", "kid" => "k4", "x" => "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" },
+        { "kty" => "RSA", "kid" => "k5", "e" => "AQAB" }
+      )
+
+      http = zone.http_client
+      ring = keyring(http)
+      key = ring.key(zone.issuer, "k1")
+
+      expect(key.public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
+      %w[k3 k5].each do |kid|
+        expect { ring.key(zone.issuer, kid) }.to raise_error(Keycardai::OAuth::JWKSKeyNotFoundError)
+      end
+      expect(http.request_count(zone.jwks_url)).to eq(1)
+    end
+  end
+
   describe "bounded cache" do
     it "evicts the oldest entry on overflow instead of growing unbounded" do
       zone = ZoneFixture.new(kids: (1..3).map { |i| "kid-#{i}" })
