@@ -61,7 +61,7 @@ module Keycardai
       # @raise [JWKSDiscoveryError] discovery failed or metadata has no jwks_uri
       # @raise [JWKSUriValidationError] jwks_uri is cross-origin with the issuer
       # @raise [JWKSFetchError] the JWKS endpoint failed
-      # @raise [JWKSKeyNotFoundError] the kid is absent from the fetched JWKS
+      # @raise [JWKSKeyNotFoundError] the fetched JWKS has no usable key for the kid
       def key(issuer, kid)
         cached = @mutex.synchronize { fresh_key(issuer, kid) }
         return cached if cached
@@ -110,27 +110,36 @@ module Keycardai
 
       def resolve(issuer, kid)
         jwks_uri = resolve_jwks_uri(issuer)
-        jwk = key_from_set(issuer, kid, jwks_uri)
+        key = key_from_set(kid, jwks_uri)
+        raise JWKSKeyNotFoundError, "kid #{kid.inspect} not found in JWKS for #{issuer}" unless key
 
-        key = import_key(jwk)
-        cache_key(issuer, kid, key)
-        key
+        key.tap { cache_key(issuer, kid, key) }
       end
 
-      # The cached key set first: a kid it holds imports with no fetch, and a kid
-      # it lacks refetches at most once per cooldown, so a rotated-in key is found
-      # once the cooldown has passed.
-      def key_from_set(issuer, kid, jwks_uri)
+      # Try the cached set first. If it has no usable key for the kid, refetch
+      # at most once per cooldown so a rotated-in key can be found.
+      def key_from_set(kid, jwks_uri)
         cached = fresh_key_set(jwks_uri)
         if cached
-          jwk = cached[:keys].find { |candidate| candidate["kid"] == kid }
-          return jwk if jwk
+          key = find_key(cached[:keys], kid)
+          return key if key
 
-          raise_not_found(issuer, kid) if now - cached[:fetched_at] < @refetch_cooldown
+          return nil if now - cached[:fetched_at] < @refetch_cooldown
         end
 
-        keys = refresh_jwks(jwks_uri)
-        keys.find { |candidate| candidate["kid"] == kid } || raise_not_found(issuer, kid)
+        find_key(refresh_jwks(jwks_uri), kid)
+      end
+
+      def find_key(keys, kid)
+        keys.each do |jwk|
+          next unless jwk["kid"] == kid
+
+          key = JWT::JWK.import(jwk.transform_keys(&:to_sym)).verify_key
+          return key if key
+        rescue JWT::JWKError, ArgumentError
+          next
+        end
+        nil
       end
 
       def refresh_jwks(jwks_uri)
@@ -147,10 +156,6 @@ module Keycardai
           entry = @key_sets[jwks_uri]
           entry if entry && now - entry[:fetched_at] <= @key_ttl
         end
-      end
-
-      def raise_not_found(issuer, kid)
-        raise JWKSKeyNotFoundError, "kid #{kid.inspect} not found in JWKS for #{issuer}"
       end
 
       def resolve_jwks_uri(issuer)
@@ -203,12 +208,6 @@ module Keycardai
         error = HTTPError.new("JWKS endpoint returned HTTP #{response.status}",
                               status: response.status, retry_after: response.retry_after)
         raise JWKSFetchError, "JWKS fetch from #{jwks_uri} returned HTTP #{response.status}", cause: error
-      end
-
-      def import_key(jwk)
-        JWT::JWK.import(jwk.transform_keys(&:to_sym)).verify_key
-      rescue JWT::JWKError, ArgumentError
-        raise JWKSKeyNotFoundError, "JWK with kid #{jwk["kid"].inspect} could not be converted to a verification key"
       end
 
       def cache_key(issuer, kid, key)

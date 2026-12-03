@@ -251,6 +251,17 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       end
       expect(http.request_count(zone.jwks_url)).to eq(1)
     end
+
+    it "23a: a skipped AKP entry does not hide a later RSA key with the same kid" do
+      zone = ZoneFixture.new(kids: ["k1"])
+      keys = [akp_jwk.merge("kid" => "k1"), *zone.jwks["keys"]]
+      http = zone.http_client(zone.jwks_url => -> { json_response({ "keys" => keys }) })
+
+      key = keyring(http).key(zone.issuer, "k1")
+
+      expect(key.public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
+      expect(http.request_count(zone.jwks_url)).to eq(1)
+    end
   end
 
   describe "bounded cache" do
