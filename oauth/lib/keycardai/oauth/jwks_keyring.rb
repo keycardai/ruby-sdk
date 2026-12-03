@@ -133,7 +133,7 @@ module Keycardai
           next unless [jwk["kid"], jwk["kty"], jwk.fetch("use", "sig"),
                        jwk.fetch("alg", "RS256")] == [kid, "RSA", "sig", "RS256"]
 
-          next unless (parameters = jwk.values_at("n", "e")).all?(/\A[A-Za-z0-9_-]+\z/)
+          next unless (parameters = jwk.values_at("n", "e")).all?(/\A[A-Za-z0-9_-]+={0,2}\z/)
 
           Base64.urlsafe_decode64(parameters.first)
           Base64.urlsafe_decode64(parameters.last)

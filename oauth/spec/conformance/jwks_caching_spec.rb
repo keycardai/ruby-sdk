@@ -291,6 +291,15 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       expect(key_after(zone, jwk).public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
     end
 
+    it "resolves a usable RSA key with padded base64url parameters" do
+      zone = ZoneFixture.new(kids: ["k1"])
+      rsa = OpenSSL::PKey::RSA.generate(2048, 3).public_key
+      jwk = { "kty" => "RSA", "kid" => "k1", "n" => Base64.urlsafe_encode64(rsa.n.to_s(2)),
+              "e" => Base64.urlsafe_encode64(rsa.e.to_s(2)) }
+
+      expect(key_after(zone, jwk).public_to_pem).to eq(rsa.public_to_pem)
+    end
+
     it "skips an off-curve EC entry without attempting to import it" do
       zone = ZoneFixture.new(kids: ["k1"])
       coordinate = JWT::Base64.url_encode("\x00" * 32)
