@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "base64"
 require "json"
 require "jwt"
 require "openssl"
@@ -119,28 +120,29 @@ module Keycardai
       # Try the cached set first. If it has no usable key for the kid, refetch
       # at most once per cooldown so a rotated-in key can be found.
       def key_from_set(kid, jwks_uri)
-        cached = fresh_key_set(jwks_uri)
-        if cached
+        if (cached = fresh_key_set(jwks_uri))
           key = find_key(cached[:keys], kid)
-          return key if key
-
-          return nil if now - cached[:fetched_at] < @refetch_cooldown
+          return key if key || now - cached[:fetched_at] < @refetch_cooldown
         end
 
         find_key(refresh_jwks(jwks_uri), kid)
       end
 
       def find_key(keys, kid)
-        keys.each do |jwk|
-          next unless [jwk["kid"], jwk["kty"]] == [kid, "RSA"] &&
-                      [jwk.fetch("use", "sig"), jwk.fetch("alg", "RS256")] == %w[sig RS256]
+        keys.lazy.grep(Hash).filter_map do |jwk|
+          next unless [jwk["kid"], jwk["kty"], jwk.fetch("use", "sig"),
+                       jwk.fetch("alg", "RS256")] == [kid, "RSA", "sig", "RS256"]
+
+          next unless (parameters = jwk.values_at("n", "e")).all?(/\A[A-Za-z0-9_-]+\z/)
+
+          Base64.urlsafe_decode64(parameters.first)
+          Base64.urlsafe_decode64(parameters.last)
 
           key = JWT::JWK.import(jwk.transform_keys(&:to_sym)).verify_key
-          return key if key.is_a?(OpenSSL::PKey::RSA)
+          key if key.is_a?(OpenSSL::PKey::RSA)
         rescue JWT::DecodeError, OpenSSL::OpenSSLError, ArgumentError
-          next
-        end
-        nil
+          nil
+        end.first
       end
 
       def refresh_jwks(jwks_uri)

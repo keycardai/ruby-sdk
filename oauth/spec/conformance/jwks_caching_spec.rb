@@ -284,6 +284,13 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       expect(key_after(zone, jwk).public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
     end
 
+    it "skips a same-kid RSA entry with an invalid base64url exponent" do
+      zone = ZoneFixture.new(kids: ["k1"])
+      jwk = zone.jwks["keys"].first.merge("e" => "A")
+
+      expect(key_after(zone, jwk).public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
+    end
+
     it "skips an off-curve EC entry without attempting to import it" do
       zone = ZoneFixture.new(kids: ["k1"])
       coordinate = JWT::Base64.url_encode("\x00" * 32)
