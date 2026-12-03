@@ -5,7 +5,7 @@ require "time"
 require "tmpdir"
 
 # Conformance suite for keycard-sdk-spec specs/oauth-client/device-authorization.md
-# at spec-version 4. Each example names the row of the spec's Unit Tests table
+# at spec-version 13. Each example names the row of the spec's Unit Tests table
 # it covers. Ruby errors have no retryable signal (SDK-6), so the rows that
 # say "retryable" check the error class, code, and HTTP status instead.
 RSpec.describe Keycardai::OAuth::DeviceAuthorizationClient do

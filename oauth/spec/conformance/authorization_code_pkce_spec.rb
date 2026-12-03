@@ -3,9 +3,8 @@
 require "tmpdir"
 
 # Conformance suite for keycard-sdk-spec
-# specs/oauth-client/authorization-code-pkce.md at spec-version 6. Each example
-# maps to a row of the spec's Unit Tests table. The high-level authenticate
-# loopback flow is covered by the spec's integration table only. Rows 8 to 11,
+# specs/oauth-client/authorization-code-pkce.md at spec-version 11. Each example
+# maps to a row of the spec's Unit Tests table. Rows 8 to 11,
 # 19, and 22 belong to the two-call web-app flow, which this gem does not ship;
 # rows 12 to 14 are pinned on the building blocks that flow composes. Row 15 is
 # the refresh step, hosted as refresh_authorization. Row 16 is refresh with a
