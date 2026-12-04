@@ -15,6 +15,9 @@ the loopback flow (RFC 8252), JWT signing and verification with a caching JWKS
 keyring, the three application credentials (ClientSecret with multi-zone,
 WebIdentity, WorkloadIdentity with pluggable token sources), and AccessContext.
 
+## 0.19.1-keycardai-oauth (2026-12-04)
+- fix(keycardai-oauth): require jwt >= 2.10.3 (GHSA-c32j-vqhx-rx3x) (#148)
+
 ## 0.19.0-keycardai-oauth (2026-12-04)
 - feat(keycardai-oauth): mint resource tokens from the local Keycard agent with no application credential (#60)
 
