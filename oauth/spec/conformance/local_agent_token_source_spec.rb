@@ -564,15 +564,19 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
 
     {
       "userinfo" => "https://user:pass@api.example",
+      "userinfo URI cannot parse" => "https://user:pass@api example/",
       "a fragment" => "https://api.example/#section"
     }.each do |label, resource|
-      it "a transport resource with #{label} is a configuration error naming resource:" do
-        expect { Keycardai::OAuth::ResourceTransport.new(source: source(agent_http), resource: resource) }
-          .to raise_error(Keycardai::OAuth::ConfigurationError) { |e|
-            expect(e.message).to eq("ResourceTransport resource #{resource.inspect} must be an absolute https or " \
-                                    "http URL with a host, and no userinfo or fragment")
-            expect(e.cause).to be_a(Keycardai::OAuth::ConfigurationError)
-          }
+      it "a transport resource with #{label} is a configuration error naming resource:, and no error in the " \
+         "chain holds the resource" do
+        error = error_from { Keycardai::OAuth::ResourceTransport.new(source: source(agent_http), resource: resource) }
+        chain = []
+        chain << error.tap { error = error.cause } while error
+
+        expect(chain.first).to be_a(Keycardai::OAuth::ConfigurationError)
+        expect(chain.map(&:message)).to all(satisfy { |m| !m.include?("pass") && !m.include?("user:") })
+        expect(chain.first.message).to eq("ResourceTransport resource: must be an absolute https or http URL " \
+                                          "with a host, and no userinfo or fragment")
       end
     end
 

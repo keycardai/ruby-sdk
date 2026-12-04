@@ -89,24 +89,27 @@ module Keycardai
       def resource_origin(resource)
         identifier = parse_resource(resource)
         if identifier.urn?
-          raise ConfigurationError, "ResourceTransport resource #{resource.inspect} is a URN, which has no origin; " \
+          raise ConfigurationError, "ResourceTransport resource: is a URN, which has no origin; " \
                                     "use an https URL"
         end
         uri = URI.parse(resource)
         if uri.scheme == "http" && !loopback?(uri.hostname)
-          raise ConfigurationError, "ResourceTransport resource #{resource.inspect} is http, and its host is not " \
+          raise ConfigurationError, "ResourceTransport resource: is http, and its host is not " \
                                     "loopback; use https"
         end
         identifier.origin.downcase
       end
 
       # ResourceIdentifier names its own option, resource_identifier:, in its
-      # errors; this one names resource:, and keeps that error as the cause.
+      # errors; this one names resource:. Neither this message nor a cause
+      # carries the resource: for a URL URI cannot parse, ResourceIdentifier's
+      # error and the URI::InvalidURIError under it both quote it, userinfo
+      # and all.
       def parse_resource(resource)
         ResourceIdentifier.parse(resource)
       rescue ConfigurationError
-        raise ConfigurationError, "ResourceTransport resource #{resource.inspect} must be an absolute https or " \
-                                  "http URL with a host, and no userinfo or fragment"
+        raise ConfigurationError, "ResourceTransport resource: must be an absolute https or http URL with a host, " \
+                                  "and no userinfo or fragment", cause: nil
       end
 
       # Fails closed: only an explicit false is accepted.
