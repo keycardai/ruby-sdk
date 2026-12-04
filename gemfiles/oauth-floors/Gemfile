@@ -2,7 +2,7 @@
 
 source "https://rubygems.org"
 
-gem "jwt", "2.7.0"
+gem "jwt", "2.10.3"
 gem "keycardai-oauth", path: "../../oauth"
 
 group :development do
