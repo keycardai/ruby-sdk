@@ -553,6 +553,15 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
       expect(mint(source(agent_http(payload: { "token" => "t", "scopes" => [] }))).scope).to be_nil
     end
 
+    it "a transport compares origins without regard to the case of either host" do
+      resource_http = FakeHTTPClient.new { |_url, _params| json_response({ "ok" => true }) }
+      transport = Keycardai::OAuth::ResourceTransport.new(source: source(agent_http), resource: "https://api.example",
+                                                          http_client: resource_http)
+      transport.get("https://API.Example/x")
+
+      expect(resource_http.calls.first.headers).to include("Authorization" => "Bearer agent-token")
+    end
+
     it "the token type is Bearer" do
       expect(mint(source(agent_http)).token_type).to eq("Bearer")
     end
