@@ -562,6 +562,20 @@ RSpec.describe Keycardai::OAuth::AgentTokenSource do
       expect(resource_http.calls.first.headers).to include("Authorization" => "Bearer agent-token")
     end
 
+    {
+      "userinfo" => "https://user:pass@api.example",
+      "a fragment" => "https://api.example/#section"
+    }.each do |label, resource|
+      it "a transport resource with #{label} is a configuration error naming resource:" do
+        expect { Keycardai::OAuth::ResourceTransport.new(source: source(agent_http), resource: resource) }
+          .to raise_error(Keycardai::OAuth::ConfigurationError) { |e|
+            expect(e.message).to eq("ResourceTransport resource #{resource.inspect} must be an absolute https or " \
+                                    "http URL with a host, and no userinfo or fragment")
+            expect(e.cause).to be_a(Keycardai::OAuth::ConfigurationError)
+          }
+      end
+    end
+
     it "the token type is Bearer" do
       expect(mint(source(agent_http)).token_type).to eq("Bearer")
     end

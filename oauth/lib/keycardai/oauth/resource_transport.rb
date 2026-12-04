@@ -87,7 +87,7 @@ module Keycardai
       # Without an origin the transport could never attach its token, so
       # every request would go out unauthenticated without a word.
       def resource_origin(resource)
-        identifier = ResourceIdentifier.parse(resource)
+        identifier = parse_resource(resource)
         if identifier.urn?
           raise ConfigurationError, "ResourceTransport resource #{resource.inspect} is a URN, which has no origin; " \
                                     "use an https URL"
@@ -98,6 +98,15 @@ module Keycardai
                                     "loopback; use https"
         end
         identifier.origin.downcase
+      end
+
+      # ResourceIdentifier names its own option, resource_identifier:, in its
+      # errors; this one names resource:, and keeps that error as the cause.
+      def parse_resource(resource)
+        ResourceIdentifier.parse(resource)
+      rescue ConfigurationError
+        raise ConfigurationError, "ResourceTransport resource #{resource.inspect} must be an absolute https or " \
+                                  "http URL with a host, and no userinfo or fragment"
       end
 
       # Fails closed: only an explicit false is accepted.
