@@ -15,6 +15,10 @@ carries its own Gemfile and consumes the gems via `path:` sources.
   delegation contract, where one calls the other on the user's behalf and the
   user's identity survives the hop. `bin/selftest` proves the full
   discover/exchange/invoke chain hermetically, including audience binding.
+- [`local-agent-token-source/`](local-agent-token-source/): a script that calls
+  a third-party API with a token from the local Keycard agent and no
+  application credential, under `keycard run` or against the `keycard agent`
+  daemon. Run by hand; its header comment lists the Keycard setup.
 
 For live MCP and A2A coverage, see the
 [Template Eval](https://github.com/keycardai/templates/blob/main/eval/README.md)

@@ -229,6 +229,14 @@ module Keycardai
           @registry_mutex = Mutex.new
         end
 
+        # Net::HTTP hands a redirect back to the caller rather than following
+        # it. ResourceTransport requires this.
+        #
+        # @return [false]
+        def follows_redirects?
+          false
+        end
+
         # Finish every open session and clear the registry. The client stays
         # usable; the next request opens fresh sessions. Call only when no
         # requests are in flight on any thread.
