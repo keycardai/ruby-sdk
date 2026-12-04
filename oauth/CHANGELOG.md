@@ -15,6 +15,9 @@ the loopback flow (RFC 8252), JWT signing and verification with a caching JWKS
 keyring, the three application credentials (ClientSecret with multi-zone,
 WebIdentity, WorkloadIdentity with pluggable token sources), and AccessContext.
 
+## 0.19.0-keycardai-oauth (2026-12-04)
+- feat(keycardai-oauth): mint resource tokens from the local Keycard agent with no application credential (#60)
+
 ## 0.18.2-keycardai-oauth (2026-12-03)
 - fix(keycardai-oauth): declare base64 for Ruby 3.4+ (SDK-203) (#145)
 
