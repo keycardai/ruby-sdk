@@ -31,6 +31,18 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
 
   include_examples "token-endpoint discovery is not sticky", %w[8 9 10 11 12 13]
 
+  {
+    28 => { token_type: "Keycard-API-Key", method: { "in" => "header", "name" => "X-Key" } },
+    29 => { token_type: "Keycard-Password", username: "svc", method: "invalid but retained" },
+    30 => { token_type: "Basic", user_id: "svc" },
+    31 => { token_type: "MAC" }
+  }.each do |row, fields|
+    it "#{row}: preserves token type and placement metadata without validating placement" do
+      http = token_http(token_payload.merge(fields.transform_keys(&:to_s)))
+      expect(request(client(http)).to_h).to include(fields)
+    end
+  end
+
   describe "printed forms" do
     let(:request_form) do
       credential = Keycardai::OAuth::WorkloadIdentity.new(source: -> { "assertion-secret" }, client_id: "cid")

@@ -98,6 +98,24 @@ result.access_token
 Nothing here reads the environment on your behalf. Configuration is read in
 application code and passed in explicitly, which is the cross-SDK contract.
 
+### Send the exchanged credential to its resource
+
+Use the SDK HTTP client to apply Bearer, Basic, Keycard API-key, and
+Keycard password credentials according to the token response:
+
+```ruby
+resource = "https://api.github.com"
+http = Keycardai::OAuth::HTTP::NetHTTPClient.new
+resource_http = Keycardai::OAuth.apply_credential(result, http, resource)
+resource_http.get("#{resource}/user")
+```
+
+The wrapper sends the credential only to the bound HTTPS or loopback HTTP
+origin and refuses cross-origin redirects by default. An injected transport
+must return redirect responses without following them. Use
+`Keycardai::OAuth.place_credential(result)` to inspect the placement
+without sending a request.
+
 ### Several resources at once
 
 ```ruby
