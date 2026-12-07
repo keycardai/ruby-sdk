@@ -16,7 +16,7 @@ module Keycardai
     # Every rejection raises InvalidTokenError; misconfiguration raises
     # ConfigurationError at construction.
     class JWTVerifier
-      SUPPORTED_ALGORITHMS = JWTAlgorithms::SUPPORTED
+      SUPPORTED_ALGORITHMS = JWTAlgorithms::DEFAULT
       REQUIRED_CLAIMS = %w[iss sub aud exp iat client_id].freeze
 
       # @param issuers [String, Array<String>] trusted-issuer allowlist
@@ -28,7 +28,7 @@ module Keycardai
       # @param clock [#call] returns the current Time; override in tests
       # @raise [ConfigurationError] no trusted issuer, or an algorithm the
       #   verifier does not implement
-      def initialize(issuers:, keyring:, audiences: nil, algorithms: JWTAlgorithms::DEFAULT,
+      def initialize(issuers:, keyring:, audiences: nil, algorithms: SUPPORTED_ALGORITHMS,
                      clock_skew: 0, clock: -> { Time.now })
         @issuers = Array(issuers).reject { |issuer| issuer.nil? || issuer.empty? }
         raise ConfigurationError, "JWTVerifier requires at least one trusted issuer" if @issuers.empty?

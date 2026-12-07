@@ -149,6 +149,19 @@ RSpec.describe "JWT signing and verification" do
       expect(verifier(clock_skew: 60).verify(token)).to include("client_id" => "client_abc")
     end
 
+    it "rejects ES256 and ML-DSA tokens before lookup when using SUPPORTED_ALGORITHMS as the allowlist" do
+      claims = MLDSAVectors::DATA.fetch("claims")
+      ec = OpenSSL::PKey::EC.generate("prime256v1")
+      es256_token = JWT.encode(claims, ec, "ES256", { "kid" => "kid-1" })
+      verifier = verifier(issuers: claims.fetch("iss"), clock: -> { ml_dsa_now },
+                          algorithms: described_class::SUPPORTED_ALGORITHMS)
+
+      [es256_token, ml_dsa_token("ML-DSA-65")].each do |token|
+        expect { verifier.verify(token) }.to raise_error(Keycardai::OAuth::InvalidTokenError, /not allowed/)
+      end
+      expect(keyring.lookups).to be_empty
+    end
+
     context "with ML-DSA access tokens" do
       let(:issuer) { MLDSAVectors::DATA.fetch("trusted_issuer") }
       let(:claims) { MLDSAVectors::DATA.fetch("claims") }
