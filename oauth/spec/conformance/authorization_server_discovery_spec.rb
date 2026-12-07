@@ -18,12 +18,12 @@ RSpec.describe "Authorization server discovery" do
     http = zone.http_client(zone.metadata_url => -> { responses.shift })
     ring = Keycardai::OAuth::JWKSKeyring.new(http_client: http, clock: clock)
 
-    expect { ring.key(zone.issuer, "kid-1") }.to raise_error(Keycardai::OAuth::JWKSDiscoveryError)
-    expect { ring.key(zone.issuer, "kid-1") }.to raise_error(Keycardai::OAuth::JWKSDiscoveryError)
+    expect { ring.key(zone.issuer, "kid-1", "RS256") }.to raise_error(Keycardai::OAuth::JWKSDiscoveryError)
+    expect { ring.key(zone.issuer, "kid-1", "RS256") }.to raise_error(Keycardai::OAuth::JWKSDiscoveryError)
     expect(http.request_count(zone.metadata_url)).to eq(1)
     expect(discover(http).issuer).to eq(zone.issuer)
     clock.sleep(5)
-    expect(ring.key(zone.issuer, "kid-1")).not_to be_nil
+    expect(ring.key(zone.issuer, "kid-1", "RS256")).not_to be_nil
   end
 
   it "1: returns metadata with issuer and endpoint fields for a well-formed document" do

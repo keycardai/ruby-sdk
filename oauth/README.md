@@ -76,7 +76,15 @@ end
 ```
 
 The verifier resolves signing keys through a JWKS keyring that caches per
-`(issuer, kid)`, so a second verification of the same token does no network I/O.
+`(issuer, kid, alg)`, so a second verification of the same token does no network I/O.
+Custom keyrings implement `key(issuer, kid, alg)` and return an `OpenSSL::PKey`.
+
+`TokenVerifier` and `JWTVerifier` accept an `algorithms:` allowlist. The
+default is `["RS256"]`. To accept other algorithms, list them explicitly,
+for example `algorithms: ["RS256", "ES256"]`. The ML-DSA algorithms
+(`ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87`) require Ruby's OpenSSL binding
+to be linked against OpenSSL 3.5 or newer with ML-DSA enabled. Opting in
+without runtime support raises `ConfigurationError` at construction.
 
 ### Exchange a caller's token for a downstream resource
 

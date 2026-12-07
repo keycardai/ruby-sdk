@@ -3,6 +3,8 @@
 # Conformance suite for keycard-sdk-spec specs/jwt-jwks/jwt-signing-and-verification.md.
 # Each example maps to a row of the spec's Unit Tests table.
 RSpec.describe "JWT signing and verification" do
+  include MLDSAVectors
+
   let(:zone) { ZoneFixture.new }
 
   # A keyring double serving the zone's public keys and recording lookups, so
@@ -14,8 +16,8 @@ RSpec.describe "JWT signing and verification" do
       define_method(:initialize) { @lookups = lookups }
       attr_reader :lookups
 
-      define_method(:key) do |issuer, kid|
-        @lookups << [issuer, kid]
+      define_method(:key) do |issuer, kid, alg|
+        @lookups << [issuer, kid, alg]
         raise Keycardai::OAuth::JWKSKeyNotFoundError, "unknown kid" unless kid == "kid-1"
 
         zone_ref.private_key.public_key
@@ -147,6 +149,74 @@ RSpec.describe "JWT signing and verification" do
       expect(verifier(clock_skew: 60).verify(token)).to include("client_id" => "client_abc")
     end
 
+    context "with ML-DSA access tokens" do
+      let(:issuer) { MLDSAVectors::DATA.fetch("trusted_issuer") }
+      let(:claims) { MLDSAVectors::DATA.fetch("claims") }
+      let(:options) { { issuers: issuer, audiences: MLDSAVectors::DATA.fetch("audience"), clock: -> { ml_dsa_now } } }
+      let(:jwks) do
+        jwks_zone = ZoneFixture.new(issuer: issuer)
+        entries = %w[ML-DSA-44 ML-DSA-65 ML-DSA-87].map { |alg| ml_dsa_jwk(alg) }
+        http = jwks_zone.http_client(jwks_zone.jwks_url => -> { json_response({ "keys" => entries }) })
+        Keycardai::OAuth::JWKSKeyring.new(http_client: http, clock: options.fetch(:clock))
+      end
+
+      { "17a" => "ML-DSA-44", "17b" => "ML-DSA-65", "17c" => "ML-DSA-87" }.each do |row, alg|
+        it "#{row}: verifies the shared #{alg} token with the algorithm allowed" do
+          require_ml_dsa(alg)
+          expect(jwks).to receive(:key).with(issuer, ml_dsa_jwk(alg).fetch("kid"), alg).and_call_original
+
+          expect(verifier(**options, keyring: jwks, algorithms: [alg]).verify(ml_dsa_token(alg))).to eq(claims)
+        end
+      end
+
+      it "18: rejects an ML-DSA-65 token with a flipped signature bit" do
+        require_ml_dsa("ML-DSA-65")
+        header, payload, encoded = ml_dsa_token("ML-DSA-65").split(".")
+        signature = Base64.urlsafe_decode64(encoded)
+        signature.setbyte(0, signature.getbyte(0) ^ 1)
+        token = [header, payload, Base64.urlsafe_encode64(signature, padding: false)].join(".")
+        verifier = verifier(**options, keyring: jwks, algorithms: ["ML-DSA-65"])
+
+        expect { verifier.verify(token) }.to raise_error(Keycardai::OAuth::InvalidTokenError, /signature/)
+      end
+
+      it "19: rejects an ML-DSA-44 key returned for an ML-DSA-65 token" do
+        require_ml_dsa("ML-DSA-44", "ML-DSA-65")
+        wrong_key = jwks.key(issuer, ml_dsa_jwk("ML-DSA-44").fetch("kid"), "ML-DSA-44")
+        allow(keyring).to receive(:key).with(issuer, ml_dsa_jwk("ML-DSA-65").fetch("kid"), "ML-DSA-65")
+                                       .and_return(wrong_key)
+        verifier = verifier(**options, algorithms: %w[ML-DSA-44 ML-DSA-65])
+
+        expect { verifier.verify(ml_dsa_token("ML-DSA-65")) }
+          .to raise_error(Keycardai::OAuth::InvalidTokenError, /algorithm does not match/)
+      end
+
+      it "20: rejects ML-DSA in the default allowlist without looking up a key" do
+        expect { verifier(**options).verify(ml_dsa_token("ML-DSA-65")) }
+          .to raise_error(Keycardai::OAuth::InvalidTokenError, /not allowed/)
+        expect(keyring.lookups).to be_empty
+      end
+
+      it "rejects opting in to ML-DSA when OpenSSL lacks support" do
+        skip "OpenSSL supports ML-DSA-65" if ml_dsa_supported?("ML-DSA-65")
+
+        expect { verifier(**options, algorithms: ["ML-DSA-65"]) }
+          .to raise_error(Keycardai::OAuth::ConfigurationError, /ML-DSA-65/)
+      end
+    end
+
+    it "21: verifies an ES256 token against a P-256 JWKS key when ES256 is allowed" do
+      ec = OpenSSL::PKey::EC.generate("prime256v1")
+      claims = decode_jwt_part(zone.token.split(".")[1])
+      token = JWT.encode(claims, ec, "ES256", { "kid" => "ec" })
+      jwk = JWT::JWK.new(ec, kid: "ec").export
+      http = zone.http_client(zone.jwks_url => -> { json_response({ "keys" => [jwk] }) })
+      verifier = Keycardai::OAuth::TokenVerifier.new(issuers: zone.issuer, algorithms: ["ES256"],
+                                                     allow_any_audience: true, http_client: http)
+
+      expect(verifier.verify_token(token).claims).to eq(claims.merge("aud" => Array(claims.fetch("aud"))))
+    end
+
     it "rejects a malformed token that is not three parts" do
       expect { verifier.verify("not-a-jwt") }.to raise_error(Keycardai::OAuth::InvalidTokenError)
     end
@@ -157,7 +227,7 @@ RSpec.describe "JWT signing and verification" do
       end
 
       it "raises a configuration error for an unimplemented algorithm" do
-        expect { verifier(algorithms: ["ES256"]) }.to raise_error(Keycardai::OAuth::ConfigurationError)
+        expect { verifier(algorithms: ["HS256"]) }.to raise_error(Keycardai::OAuth::ConfigurationError)
       end
     end
   end
