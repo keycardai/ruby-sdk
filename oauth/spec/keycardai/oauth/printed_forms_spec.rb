@@ -45,7 +45,8 @@ RSpec.describe "printed forms" do
           expect(text).not_to include("s3cr3t")
         end
       end
-      expect(password.inspect).to include('method={"username" => {}}')
+      # Hash#inspect spacing differs before and after Ruby 3.4.
+      expect(password.inspect).to include("method=#{{ "username" => {} }.inspect}")
     end
 
     it "leaves the tokens out of an object that holds the response" do
