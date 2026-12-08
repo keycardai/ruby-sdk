@@ -3,18 +3,20 @@
 require "pp"
 
 # Conformance suite for keycard-sdk-spec specs/oauth-client/credential-placement.md.
-# Each example maps to a row of the spec's Unit Tests table. Refused tokens
-# hold the secret "s3cr3t", and each refusal checks that its message does not
-# include it.
+# Each example maps to a row of the spec's Unit Tests table. In refused
+# tokens every secret (access_token, user_id, username) holds "s3cr3t", and
+# each refusal checks that its message does not include it and names the
+# token type.
 RSpec.describe "Credential Placement" do
   def present(token, **options)
     Keycardai::OAuth.token_presentation(token, **options)
   end
 
-  # Header names compare without regard to case; query and cookie names with case.
+  # Names compare exactly, so two header names that differ only in case
+  # both show.
   def expect_presented(token, headers: {}, query: {}, cookies: {}, **options)
     presentation = present(token, **options)
-    expect(presentation.headers.transform_keys(&:downcase)).to eq(headers.transform_keys(&:downcase))
+    expect(presentation.headers.to_h).to eq(headers)
     expect(presentation.query).to eq(query)
     expect(presentation.cookies).to eq(cookies)
   end
@@ -24,7 +26,20 @@ RSpec.describe "Credential Placement" do
       expect(error.reason).to eq(reason)
       expect(error.retryable?).to be(false)
       expect(error.message).not_to include("s3cr3t")
+      expect(error.message).to include(type_named(token))
     }
+  end
+
+  # A Keycard-Password token whose username and password hold the secret.
+  def secret_password_token(method, username: "user-s3cr3t", password: "pass-s3cr3t")
+    password_token(method, username: username, password: password)
+  end
+
+  # The token type a refusal message names.
+  def type_named(token)
+    return "token" if token.nil?
+
+    token.token_type.to_s.empty? ? "Bearer" : token.token_type.to_s
   end
 
   let(:allow_all) { ->(_name) { true } }
@@ -56,7 +71,7 @@ RSpec.describe "Credential Placement" do
   [
     ["6: header", { "in" => "header", "name" => "X-API-Key" }, "k", { headers: { "X-API-Key" => "k" } }],
     ["7: header Authorization", { "in" => "header", "name" => "authorization" }, "k",
-     { headers: { "Authorization" => "k" } }],
+     { headers: { "authorization" => "k" } }],
     ["8: query", { "in" => "query", "name" => "api_key" }, "k", { query: { "api_key" => "k" } }],
     ["9: cookie", { "in" => "cookie", "name" => "X-API-KEY" }, "k", { cookies: { "X-API-KEY" => "k" } }],
     ["10: scheme", { "in" => "scheme", "name" => "Sentry-Bearer" }, "k",
@@ -156,7 +171,7 @@ RSpec.describe "Credential Placement" do
     ],
     "32: a Keycard-Password username header the default allow_header refuses" => [
       ["invalid_method", lambda {
-        password_token(password_with.call(username: header_api_key.call("Host")), password: "s3cr3t")
+        secret_password_token(password_with.call(username: header_api_key.call("Host")))
       }]
     ],
     "33: an empty query name" => [
@@ -172,43 +187,43 @@ RSpec.describe "Credential Placement" do
       }]
     ],
     "36: Keycard-Password without password" => [
-      ["invalid_method", -> { password_token(password_with.call.except("password"), password: "s3cr3t") }]
+      ["invalid_method", -> { secret_password_token(password_with.call.except("password")) }]
     ],
     "37: Keycard-Password with a third member" => [
       ["invalid_method", lambda {
-        password_token(password_with.call.merge("realm" => header_api_key.call("X-Realm")), password: "s3cr3t")
+        secret_password_token(password_with.call.merge("realm" => header_api_key.call("X-Realm")))
       }]
     ],
     "38: Keycard-Password in the Keycard-API-Key shape" => [
-      ["invalid_method", -> { password_token(header_api_key.call("X-Secret"), password: "s3cr3t") }]
+      ["invalid_method", -> { secret_password_token(header_api_key.call("X-Secret")) }]
     ],
     "39: a Keycard-Password entry in cookie or scheme" => %w[cookie scheme].map do |place|
       ["invalid_method", lambda {
-        password_token(password_with.call(password: { "in" => place, "name" => "X-Secret" }), password: "s3cr3t")
+        secret_password_token(password_with.call(password: { "in" => place, "name" => "X-Secret" }))
       }]
     end,
     "40: a Keycard-Password entry with scheme_parameter" => [
       ["invalid_method", lambda {
         entry = header_api_key.call("X-Secret").merge("scheme_parameter" => "token")
-        password_token(password_with.call(password: entry), password: "s3cr3t")
+        secret_password_token(password_with.call(password: entry))
       }]
     ],
     "41: Keycard-Password entries with the same in and name, ignoring case" => [
       ["invalid_method", lambda {
-        password_token(password_with.call(username: header_api_key.call("X-Key"),
-                                          password: header_api_key.call("x-key")), password: "s3cr3t")
+        secret_password_token(password_with.call(username: header_api_key.call("X-Key"),
+                                                 password: header_api_key.call("x-key")))
       }]
     ],
     "42: Keycard-Password without a username, and with an empty one" => [nil, ""].map do |username|
-      ["invalid_credential", -> { password_token(password_with.call, username: username, password: "s3cr3t") }]
+      ["invalid_credential", -> { secret_password_token(password_with.call, username: username) }]
     end,
-    "43: Basic without user_id, and with a colon in user_id" => [nil, "a:b"].map do |user_id|
+    "43: Basic without user_id, and with a colon in user_id" => [nil, "user-s3cr3t:x"].map do |user_id|
       ["invalid_credential", -> { placement_token("Basic", access_token: "s3cr3t", user_id: user_id) }]
     end,
     "44: an empty key" => [["invalid_credential", -> { api_key_token(header_api_key.call("X-API-Key"), key: "") }]],
     "45: a CR LF in a header key, and a NUL in a header username" => [
       ["invalid_credential", -> { api_key_token(header_api_key.call("X-API-Key"), key: "s3cr3t\r\nX: y") }],
-      ["invalid_credential", -> { password_token(password_with.call, username: "s3cr3t\0", password: "pw") }]
+      ["invalid_credential", -> { secret_password_token(password_with.call, username: "s3cr3t\0") }]
     ],
     "46: cookie keys with characters that are not cookie-octets" =>
       ["a;b", "a b", "a,b", "a\"b", "a\\b", "a\tb", "aéb"].map do |bad|
@@ -219,7 +234,7 @@ RSpec.describe "Credential Placement" do
         ["invalid_credential", -> { api_key_token(header_api_key.call("X-API-Key"), key: key) }]
       end,
       ["invalid_credential", -> { api_key_token({ "in" => "scheme", "name" => "Token" }, key: " s3cr3t") }],
-      ["invalid_credential", -> { password_token(password_with.call, username: "s3cr3t ", password: "pw") }]
+      ["invalid_credential", -> { secret_password_token(password_with.call, username: "s3cr3t ") }]
     ]
   }.each do |name, cases|
     it "#{name} are refused" do
@@ -284,7 +299,7 @@ RSpec.describe "Credential Placement" do
       expect(headers.values_at("x-api-key", "missing")).to eq(["k", nil])
       expect(headers.fetch_values("x-api-key")).to eq(["k"])
       expect(headers.assoc("x-api-key")).to eq(%w[X-API-Key k])
-      expect(headers["X-API-Keys"]).to be_nil
+      expect([headers["X-API-Keys"], headers[:"X-API-Key"]]).to eq([nil, nil])
       expect { headers.fetch("missing") }.to raise_error(KeyError)
     end
 
@@ -292,9 +307,9 @@ RSpec.describe "Credential Placement" do
     # a value that is not valid UTF-8, whatever encoding the String has,
     # and converts a value in another encoding to UTF-8.
     {
-      "a UTF-8 user_id with an invalid byte" => ["s3cr3t\xFF".dup.force_encoding("UTF-8"), "pw"],
-      "a UTF-8 access_token with an invalid byte" => ["svc", "s3cr3t\xFF".dup.force_encoding("UTF-8")],
-      "a binary user_id with a byte above 0x7F" => ["s3cr3t\xE9".b, "pw"]
+      "a UTF-8 user_id with an invalid byte" => ["s3cr3t\xFF".dup.force_encoding("UTF-8"), "pass-s3cr3t"],
+      "a UTF-8 access_token with an invalid byte" => ["user-s3cr3t", "s3cr3t\xFF".dup.force_encoding("UTF-8")],
+      "a binary user_id with a byte above 0x7F" => ["s3cr3t\xE9".b, "pass-s3cr3t"]
     }.each do |name, (user_id, access_token)|
       it "refuses Basic with #{name}" do
         expect_refused(placement_token("Basic", access_token: access_token, user_id: user_id), "invalid_credential")
@@ -313,6 +328,36 @@ RSpec.describe "Credential Placement" do
         expect(scheme).to eq("Basic")
         expect(encoded.unpack1("m0")).to eq("jos\xC3\xA9:pw".b)
       end
+    end
+
+    password_query = { "username" => { "in" => "query", "name" => "client_id" },
+                       "password" => { "in" => "query", "name" => "" } }
+    {
+      "a Bearer access_token that is not a string" =>
+        [-> { placement_token("Bearer", access_token: 7) }, "invalid_credential"],
+      "a Keycard-API-Key access_token that is not a string" =>
+        [-> { api_key_token({ "in" => "query", "name" => "api_key" }, key: 7) }, "invalid_credential"],
+      "a Basic user_id that is not a string" =>
+        [-> { placement_token("Basic", access_token: "pass-s3cr3t", user_id: 7) }, "invalid_credential"],
+      "a Keycard-Password username that is not a string" =>
+        [-> { password_token(password_headers, username: 7, password: "pass-s3cr3t") }, "invalid_credential"],
+      "a token_type that is not a string" =>
+        [-> { placement_token(7, access_token: "s3cr3t") }, "unsupported_token_type"],
+      "an empty Keycard-Password query name" =>
+        [-> { password_token(password_query, username: "user-s3cr3t", password: "pass-s3cr3t") }, "invalid_method"],
+      "a method key that is not a string or a symbol" =>
+        [-> { api_key_token({ 1 => "x", "in" => "header", "name" => "X-API-Key" }, key: "s3cr3t") },
+         "invalid_method"],
+      "a bad method and an empty key, by the method first" => [-> { api_key_token(nil, key: "") }, "invalid_method"]
+    }.each do |name, (build, reason)|
+      it "refuses #{name} with #{reason}" do
+        expect_refused(instance_exec(&build), reason)
+      end
+    end
+
+    it "sends Basic with an empty user_id" do
+      expect_presented(placement_token("Basic", access_token: "pw", user_id: ""),
+                       headers: { "Authorization" => basic_auth("", "pw") })
     end
 
     it "freezes each map" do

@@ -211,8 +211,11 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       end
     end
 
-    def refused(reason)
-      raise_error(Keycardai::OAuth::CredentialPlacementError) { |error| expect(error.reason).to eq(reason) }
+    def refused(reason, message = nil)
+      raise_error(Keycardai::OAuth::CredentialPlacementError) do |error|
+        expect(error.reason).to eq(reason)
+        expect(error.message).to eq(message) if message
+      end
     end
 
     it "17: a scheme placement replaces the caller's Authorization" do
@@ -271,7 +274,8 @@ RSpec.describe Keycardai::OAuth::AccessContext do
     end
 
     it "27: a token that cannot be placed is refused and not sent" do
-      expect { http({ api => api_key_token(nil) }).get("#{api}/x") }.to refused("invalid_method")
+      expect { http({ api => api_key_token(nil) }).get("#{api}/x") }
+        .to refused("invalid_method", "Keycard-API-Key: method is missing or is not an object")
       expect(base.sent).to be_empty
     end
 
@@ -321,7 +325,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       client = http({ "#{api}/mcp/" => placement_token })
       %w[/mcp /mcp/x /mcpx].each { |path| client.get("#{api}#{path}") }
 
-      expect(base.sent.map { |sent| sent.headers.key?("Authorization") }).to eq([true, true, false])
+      expect(base.sent.map(&:headers)).to eq([{ "Authorization" => "Bearer k" }, { "Authorization" => "Bearer k" }, {}])
     end
 
     [["https://api.example"], ["https://api.example/"]].each do |(resource)|
@@ -425,6 +429,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
               expect(error.message).to eq("request to api.example failed: #{root}")
               expect(error.retryable?).to be(error_class == network)
             }
+          expect(failing.sent.map(&:url)).to eq(["#{api}/mcp?api_key=#{key}"])
         end
       end
     end
@@ -465,7 +470,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       routes = redirecting("#{api}/old?api_key=k" => "/mcp")
       http({ api => api_key_token(query_key) }, base: routes).get("#{api}/old")
 
-      expect(routes.sent.last.url).to eq("#{api}/mcp?api_key=k")
+      expect(routes.sent.map(&:url)).to eq(["#{api}/old?api_key=k", "#{api}/mcp?api_key=k"])
     end
 
     it "42: allow_redirect sees each hop of a chain, from the URL that redirected" do
@@ -487,6 +492,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
 
       expect { http({ api => placement_token }, base: routes, allow_redirect: refuse_all).get("#{api}/x") }
         .to refused("redirect_refused")
+      expect(routes.sent.map(&:url)).to eq(["#{api}/x"])
     end
 
     it "44: an allowed hop to another origin has every placed name removed" do
@@ -496,8 +502,9 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       http({ api => password_token(method) }, base: routes, allow_redirect: allow_all)
         .get("#{api}/mcp", headers: { "Accept" => "*/*" })
 
-      expect(routes.sent.last.to_h.slice(:url, :headers))
-        .to eq(url: "https://other.example/mcp", headers: { "Accept" => "*/*" })
+      expect(routes.sent.map { |sent| [sent.url, sent.headers] })
+        .to eq([["#{api}/mcp?pw=p", { "Accept" => "*/*", "X-User" => "u" }],
+                ["https://other.example/mcp", { "Accept" => "*/*" }]])
     end
 
     it "45: a hop under another resource of the same origin does not get either credential" do
@@ -708,6 +715,154 @@ RSpec.describe Keycardai::OAuth::AccessContext do
 
         expect { http({ api => placement_token }, base: failing).get("#{api}/a") }
           .to(raise_error { |error| expect(error).to be(too_large) })
+      end
+
+      # Each row is a URL as the caller gives it, and what the base is sent.
+      # The client checks the path of the URI it hands to the base, so the
+      # URL checked for a dot segment is the URL sent. URI.parse refuses a
+      # backslash, a tab, CR or LF, a space or control character, and a
+      # malformed percent-escape, and the request does not start.
+      url_cases = {
+        "/a\\..\\b/x" => :not_a_url,
+        "/a/.\t./b/x" => :not_a_url,
+        "/a/.\n./b/x" => :not_a_url,
+        "/a/.\r./b/x" => :not_a_url,
+        " https://api.example/a/x" => :not_a_url,
+        "\x01https://api.example/a/x" => :not_a_url,
+        "https:\\\\api.example\\a\\..\\b" => :not_a_url,
+        "/a/%zz/x" => :not_a_url,
+        "https:api.example/a/../b" => "https:api.example/a/../b",
+        "https:/api.example/a/../b" => :invalid_path,
+        "https:///api.example/a/../b" => :invalid_path,
+        "https://u:p@api.example/a/../b" => :invalid_path,
+        "https://u:p@api.example/a/x" => "https://u:p@api.example/a/x?api_key=k",
+        "HTTPS://api.example/a/x" => "https://api.example/a/x?api_key=k",
+        "/a/.%2e/b" => :invalid_path,
+        "/a/%2E./b" => :invalid_path,
+        "/a/%2e%2F../b" => :invalid_path,
+        "/a/x?q=/../" => "https://api.example/a/x?q=/../&api_key=k",
+        "/a/..x" => "https://api.example/a/..x?api_key=k",
+        "/a/%252e%252e/b" => "https://api.example/a/%252e%252e/b?api_key=k",
+        "/a/%ff/x" => "https://api.example/a/%ff/x?api_key=k"
+      }
+
+      url_cases.each do |raw, expected|
+        it "sends the request URL #{raw.inspect} as #{expected.inspect}" do
+          client = http({ "#{api}/a" => api_key_token(query_key), "#{api}/b" => api_key_token(query_key) })
+          request = -> { client.get(raw.start_with?("/") ? "#{api}#{raw}" : raw) }
+
+          case expected
+          when :not_a_url then expect(&request).to raise_error(URI::InvalidURIError)
+          when :invalid_path then expect(&request).to refused("invalid_path")
+          else request.call
+          end
+          expect(base.sent.map(&:url)).to eq(expected.is_a?(String) ? [expected] : [])
+        end
+      end
+
+      # The same URLs as the Location of a 302 from /a/x/1. A Location that
+      # URI cannot parse, or that has no host, is a ProtocolError.
+      url_cases.merge(
+        "https:api.example/a/../b" => :not_a_url, "https:/api.example/a/../b" => :not_a_url,
+        "https:///api.example/a/../b" => :not_a_url, "2" => "https://api.example/a/x/2?api_key=k",
+        "../b/2" => "https://api.example/a/b/2?api_key=k"
+      ).each do |raw, expected|
+        it "follows the Location #{raw.inspect} to #{expected.inspect}" do
+          routes = RecordingHTTPClient.new do |sent|
+            sent.url.start_with?("#{api}/a/x/1") ? RecordingHTTPClient.redirect(raw) : RecordingHTTPClient.ok
+          end
+          follow = -> { http({ "#{api}/a" => api_key_token(query_key) }, base: routes).get("#{api}/a/x/1") }
+
+          case expected
+          when :not_a_url then expect(&follow).to raise_error(Keycardai::OAuth::ProtocolError)
+          when :invalid_path then expect(&follow).to refused("invalid_path")
+          else follow.call
+          end
+          expect(routes.sent.map(&:url).drop(1)).to eq(expected.is_a?(String) ? [expected] : [])
+        end
+      end
+
+      {
+        "removes the placed cookie and keeps the others" => ["s=1; X-API-KEY=old", { "Cookie" => "s=1" }],
+        "removes the Cookie header when the placed cookie is the only one" => ["X-API-KEY=old", {}],
+        "keeps a Cookie header without the placed name" => ["s=1", { "Cookie" => "s=1" }]
+      }.each do |name, (cookie, hop_headers)|
+        it "on a hop without the credential, #{name}" do
+          routes = redirecting("#{api}/a/1" => "/public")
+          http({ "#{api}/a" => api_key_token({ "in" => "cookie", "name" => "X-API-KEY" }) }, base: routes)
+            .get("#{api}/a/1", headers: { "Cookie" => cookie })
+
+          expect(routes.sent.map(&:headers).last).to eq(hop_headers)
+        end
+      end
+
+      it "keeps a query piece whose name is not valid percent-encoding" do
+        http({ api => api_key_token(query_key) }).get("#{api}/x?a%=1&api_key=old")
+
+        expect(base.sent.first.url).to eq("#{api}/x?a%=1&api_key=k")
+      end
+
+      it "refuses a token_type that is not a string and does not send the request" do
+        expect { http({ api => placement_token(7) }).get("#{api}/x") }
+          .to refused("unsupported_token_type", '"7": token_type is not supported')
+        expect(base.sent).to be_empty
+      end
+
+      it "matches no request to a resource that is not a URL" do
+        http({ "https://api example" => placement_token }).get("#{api}/x")
+
+        expect(base.sent.first.headers).to eq({})
+      end
+
+      it "sends a form with the credential" do
+        http({ api => placement_token }).post_form("#{api}/x", { "a" => "1 2" })
+
+        expect(base.sent.first.to_h.slice(:verb, :body, :headers))
+          .to eq(verb: "POST", body: "a=1+2",
+                 headers: { "Content-Type" => "application/x-www-form-urlencoded", "Authorization" => "Bearer k" })
+      end
+
+      it "raises the base's error unchanged on a request without the credential" do
+        reset = IOError.new("reset")
+        failing = RecordingHTTPClient.new { |_sent| raise reset }
+
+        expect { http({ api => placement_token }, base: failing).get("https://other.example/x") }
+          .to(raise_error { |error| expect(error).to be(reset) })
+      end
+
+      it "returns a redirect without a Location" do
+        routes = RecordingHTTPClient.new do |_sent|
+          Keycardai::OAuth::HTTP::Response.new(status: 302, headers: {}, body: "")
+        end
+        response = http({ api => api_key_token(query_key) }, base: routes).get("#{api}/a")
+
+        expect([response.status, routes.sent.size]).to eq([302, 1])
+      end
+
+      it "removes a Location that is not a URL from a redirect it returns, and keeps the other headers" do
+        routes = RecordingHTTPClient.new do |_sent|
+          Keycardai::OAuth::HTTP::Response.new(status: 300, headers: { "Location" => "http://[bad", "X-Id" => "1" },
+                                               body: "")
+        end
+        response = http({ api => api_key_token(query_key) }, base: routes).get("#{api}/a")
+
+        expect(response.headers).to eq("X-Id" => "1")
+      end
+
+      it "returns the Location of a redirect unchanged when nothing is placed in the query" do
+        routes = RecordingHTTPClient.new do |_sent|
+          Keycardai::OAuth::HTTP::Response.new(status: 300, headers: { "Location" => "/b?api_key=k" }, body: "")
+        end
+        response = http({ api => api_key_token(header_key) }, base: routes).get("#{api}/a")
+
+        expect(response.headers).to eq("Location" => "/b?api_key=k")
+      end
+
+      it "refuses an allow_header or allow_redirect that does not respond to call" do
+        [{ allow_header: "X-API-Key" }, { allow_redirect: true }].each do |options|
+          expect { described_class.new.http_client(http_client: base, **options) }
+            .to raise_error(Keycardai::OAuth::ConfigurationError)
+        end
       end
 
       it "refuses a base that follows redirects, or does not say" do
