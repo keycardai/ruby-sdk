@@ -19,6 +19,9 @@ module Keycardai
     # - calls AccessContext#access for that resource, places the token with
     #   OAuth.token_presentation, and applies the fields to the request.
     #
+    # A request whose URL falls under a resource loses the caller's
+    # Authorization headers, on its first hop and on every later one.
+    #
     # The client follows redirects itself. Its base must not follow them.
     # A hop gets the credential only when it falls under the same resource
     # as the first request. Every other hop, and every hop after it, has
@@ -103,7 +106,8 @@ module Keycardai
         chain = Chain.new
         hop = Hop.new(verb: method.to_s.upcase, uri: URI.parse(url.to_s), headers: headers, body: body)
         (0..).each do |redirects|
-          outgoing = prepare(hop, chain, redirects.zero?)
+          hop = prepare(hop, chain, redirects.zero?)
+          outgoing = edit(hop, chain)
           response = deliver(outgoing, chain, timeout)
           target = redirect_target(response, outgoing.uri, chain)
           return scrub_location(response, chain) unless target
@@ -123,19 +127,20 @@ module Keycardai
                                   "#{http_client.class}#follows_redirects? must return false"
       end
 
-      # The hop with the credential applied, or with the placed names removed.
+      # Checks the hop and finds its resource. The first hop starts the
+      # chain, and loses the caller's Authorization headers when it falls
+      # under a resource.
       def prepare(hop, chain, first)
         raise_global_error
         if ResourceRoute.dot_segment?(hop.uri.path)
           refuse("invalid_path", hop.uri.host, "the path has a . or .. segment")
         end
         resource = ResourceRoute.resolve(@context.successful_resources + @context.failed_resources, hop.uri)
-        if first
-          start(chain, resource) if resource
-        else
-          chain.credentialed &&= resource == chain.resource
-        end
-        edit(hop, chain)
+        chain.credentialed &&= resource == chain.resource unless first
+        return hop unless first && resource
+
+        start(chain, resource)
+        hop.with(headers: PlacedRequest.without_headers(hop.headers, ["Authorization"]))
       end
 
       def raise_global_error
@@ -156,6 +161,7 @@ module Keycardai
         chain.credentialed = true
       end
 
+      # The hop with the credential applied, or with the placed names removed.
       def edit(hop, chain)
         return hop if chain.presentation.nil?
 

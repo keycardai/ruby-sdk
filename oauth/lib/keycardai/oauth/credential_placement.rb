@@ -203,9 +203,7 @@ module Keycardai
 
       def present(token, allow_header)
         fail_with("invalid_credential", "token", "token response is missing") unless token.is_a?(TokenResponse)
-        type = token_type(token)
-        fail_with("invalid_credential", type, "access_token is empty") unless present?(token.access_token)
-        presentation(fields(type, token, allow_header))
+        presentation(fields(token_type(token), token, allow_header))
       end
 
       # @return [String] the canonical spelling of the token's type
@@ -220,10 +218,10 @@ module Keycardai
 
       def fields(type, token, allow_header)
         case type
-        when "Bearer" then [scheme_field("Bearer", "Bearer", token.access_token)]
+        when "Bearer" then [scheme_field(type, "Bearer", secret(token, :access_token, type))]
         when "Basic" then [basic_field(token)]
         when "Keycard-API-Key"
-          [place(PlacementMethod.api_key(token.method, allow_header), token.access_token, type)]
+          [place(PlacementMethod.api_key(token.method, allow_header), secret(token, :access_token, type), type)]
         else password_fields(token, allow_header)
         end
       end
@@ -231,9 +229,10 @@ module Keycardai
       def basic_field(token)
         user_id = token.user_id
         unless user_id.is_a?(String) && !user_id.include?(":")
-          fail_with("invalid_credential", "Basic", "user_id is missing or has a colon")
+          fail_with("invalid_credential", "Basic", "user_id is missing, is not a string, or has a colon")
         end
-        Field.new("header", "Authorization", "Basic #{[basic_pair(user_id, token.access_token)].pack("m0")}")
+        pair = basic_pair(user_id, secret(token, :access_token, "Basic"))
+        Field.new("header", "Authorization", "Basic #{[pair].pack("m0")}")
       end
 
       # RFC 7617 §2.1: the user-id and password as UTF-8 octets.
@@ -249,12 +248,17 @@ module Keycardai
       def password_fields(token, allow_header)
         type = "Keycard-Password"
         user, password = PlacementMethod.password(token.method, allow_header)
-        fail_with("invalid_credential", type, "username is empty") unless present?(token.username)
-        [place(user, token.username, type), place(password, token.access_token, type)]
+        [place(user, secret(token, :username, type), type), place(password, secret(token, :access_token, type), type)]
       end
 
-      def present?(value)
-        value.is_a?(String) && !value.empty?
+      # A secret member of the token response: +access_token+, or the
+      # +username+ of Keycard-Password. Refuses one that is absent, empty or
+      # not a String. A Basic +user_id+ may be empty.
+      def secret(token, member, type)
+        value = token.public_send(member)
+        return value if value.is_a?(String) && !value.empty?
+
+        fail_with("invalid_credential", type, "#{member} is missing, empty or not a string")
       end
 
       def place(entry, value, type)

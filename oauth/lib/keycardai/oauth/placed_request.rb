@@ -8,30 +8,30 @@ module Keycardai
     # names off, by the applying rules of keycard-sdk-spec
     # oauth-client/credential-placement.md. Headers are a Hash of name to a
     # String or an Array of String. Header names compare by ASCII case.
-    # Query parameter and cookie names compare with case. Not public API.
+    # Query parameter and cookie names compare with case. The caller removes
+    # the request's Authorization headers first. Not public API.
     module PlacedRequest
       module_function
 
-      # Removes every Authorization header, then sets each placed field. A
-      # placed header replaces every header of that name. Placed query
+      # Sets each placed field. A placed header replaces every header of
+      # that name, in any case. Placed query
       # parameters and cookies replace those of the same name and go at the
       # end. The request ends with one Cookie header.
       #
       # @return [Array(Hash, URI::Generic)] the headers and the URL
       def apply(headers, uri, presentation)
-        headers = without_headers(headers, ["Authorization", *presentation.headers.keys])
-                  .merge(presentation.headers)
+        headers = without_headers(headers, presentation.headers.keys).merge(presentation.headers)
         headers = with_cookies(headers, presentation.cookies) unless presentation.cookies.empty?
         uri = with_query(uri, presentation.query) unless presentation.query.empty?
         [headers, uri]
       end
 
-      # Removes every Authorization header, and every header, query
-      # parameter and cookie that has the name of a placed field.
+      # Removes every header, query parameter and cookie that has the name
+      # of a placed field.
       #
       # @return [Array(Hash, URI::Generic)] the headers and the URL
       def strip(headers, uri, presentation)
-        headers = without_headers(headers, ["Authorization", *presentation.headers.keys])
+        headers = without_headers(headers, presentation.headers.keys)
         headers = without_cookies(headers, presentation.cookies.keys) unless presentation.cookies.empty?
         [headers, without_query(uri, presentation.query.keys)]
       end
@@ -150,11 +150,13 @@ module Keycardai
         end
       end
 
-      # Whether the path, percent-decoded once and split on "/", has a "."
-      # or ".." segment (RFC 3986 §3.3).
+      DOT_ESCAPES = { "%2E" => ".", "%2e" => ".", "%2F" => "/", "%2f" => "/" }.freeze
+
+      # Whether the path has a "." or ".." segment (RFC 3986 §3.3) once each
+      # %2E and %2F is decoded. Only those two escapes can make a dot
+      # segment. The path is decoded once, so %252e stays as it is.
       def dot_segment?(path)
-        decoded = path.to_s.b.gsub(/%[0-9A-Fa-f]{2}/n) { |escape| escape[1, 2].hex.chr }
-        decoded.split("/").intersect?([".", ".."])
+        path.to_s.gsub(/%2[EeFf]/, DOT_ESCAPES).split("/").intersect?([".", ".."])
       end
     end
     private_constant :ResourceRoute
