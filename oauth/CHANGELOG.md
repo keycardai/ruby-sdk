@@ -15,6 +15,14 @@ the loopback flow (RFC 8252), JWT signing and verification with a caching JWKS
 keyring, the three application credentials (ClientSecret with multi-zone,
 WebIdentity, WorkloadIdentity with pluggable token sources), and AccessContext.
 
+## 0.20.0-keycardai-oauth (2026-12-08)
+
+### BREAKING CHANGE
+
+- feat(keycardai-oauth)!: verify ES256 and ML-DSA access tokens (#151)
+
+  verification keyrings require the token algorithm as a third argument to key(issuer, kid, alg).
+
 ## 0.19.1-keycardai-oauth (2026-12-04)
 - fix(keycardai-oauth): require jwt >= 2.10.3 (GHSA-c32j-vqhx-rx3x) (#148)
 
