@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "ipaddr"
 require "uri"
 
 module Keycardai
@@ -77,7 +76,7 @@ module Keycardai
       private
 
       def authorize(url, headers)
-        return headers unless origin_of(url) == @origin
+        return headers unless Origin.of(url) == @origin
 
         token = @source.resource_token(resource: @resource, scopes: @scopes)
         headers.reject { |name, _| name.to_s.casecmp?("authorization") }
@@ -92,12 +91,11 @@ module Keycardai
           raise ConfigurationError, "ResourceTransport resource: is a URN, which has no origin; " \
                                     "use an https URL"
         end
-        uri = URI.parse(resource)
-        if uri.scheme == "http" && !loopback?(uri.hostname)
+        unless Origin.secure?(URI.parse(resource))
           raise ConfigurationError, "ResourceTransport resource: is http, and its host is not " \
                                     "loopback; use https"
         end
-        identifier.origin.downcase
+        Origin.of(resource)
       end
 
       # ResourceIdentifier names its own option, resource_identifier:, in its
@@ -119,34 +117,6 @@ module Keycardai
         raise ConfigurationError, "ResourceTransport http_client must follow no redirects and say so: " \
                                   "#{http_client.class}#follows_redirects? must return false"
       end
-
-      # hostname, unlike host, drops the brackets around an IPv6 literal.
-      def loopback?(hostname)
-        return true if hostname.casecmp?("localhost")
-
-        address = IPAddr.new(hostname)
-        address.ipv4? ? LOOPBACK_V4.include?(address) : address == LOOPBACK_V6
-      rescue IPAddr::InvalidAddressError
-        false
-      end
-
-      # A request URL's origin, as ResourceIdentifier formats a resource's,
-      # with the host downcased: URI keeps the host's case. nil unless the URL
-      # is http or https with a host. ResourceIdentifier.parse is not used
-      # here, since it raises for a URL a caller may still send, such as one
-      # with userinfo.
-      def origin_of(url)
-        uri = URI.parse(url.to_s)
-        return nil unless uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
-
-        ResourceIdentifier.format_origin(uri).downcase
-      rescue URI::InvalidURIError
-        nil
-      end
-
-      LOOPBACK_V4 = IPAddr.new("127.0.0.0/8")
-      LOOPBACK_V6 = IPAddr.new("::1")
-      private_constant :LOOPBACK_V4, :LOOPBACK_V6
     end
   end
 end

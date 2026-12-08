@@ -132,6 +132,26 @@ module Keycardai
         @mutex.synchronize { @error = error }
       end
 
+      # An HTTP client that sends each token in this context to the resource
+      # it was granted for, and checks every redirect it follows. It reads
+      # the context on each request and uses a token set after it was
+      # built. See AccessContextHTTPClient.
+      #
+      # @param allow_header [#call] decides whether a +method+ may put a
+      #   value in a header; see OAuth.token_presentation
+      # @param allow_redirect [#call] decides whether to follow a redirect
+      #   from a request that has the credential
+      # @param http_client [#request, #follows_redirects?] sends each hop;
+      #   it must not follow redirects
+      # @return [AccessContextHTTPClient]
+      # @raise [ConfigurationError] see AccessContextHTTPClient.new
+      def http_client(allow_header: OAuth.method(:default_allow_header),
+                      allow_redirect: OAuth.method(:default_allow_redirect),
+                      http_client: HTTP::NetHTTPClient.new)
+        AccessContextHTTPClient.new(context: self, http_client: http_client, allow_header: allow_header,
+                                    allow_redirect: allow_redirect)
+      end
+
       # Merge another context's tokens and errors into this one.
       #
       # @param other [AccessContext]

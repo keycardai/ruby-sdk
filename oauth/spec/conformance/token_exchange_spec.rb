@@ -297,6 +297,27 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
       .to raise_error(Keycardai::OAuth::ProtocolError) { |e| expect(e.code).to eq("invalid_response") }
   end
 
+  api_key_method = { "in" => "query", "name" => "api_key" }
+  password_method = { "username" => { "in" => "query", "name" => "client_id" },
+                      "password" => { "in" => "header", "name" => "Authorization" } }
+  [
+    ["28: keeps a Keycard-API-Key response's method", { "token_type" => "Keycard-API-Key", "method" => api_key_method },
+     { token_type: "Keycard-API-Key", method: api_key_method }],
+    ["29: keeps a Keycard-Password response's username and method",
+     { "token_type" => "Keycard-Password", "username" => "plaid-client-id", "method" => password_method },
+     { token_type: "Keycard-Password", username: "plaid-client-id", method: password_method }],
+    ["30: keeps a Basic response's user_id", { "token_type" => "Basic", "user_id" => "svc" },
+     { token_type: "Basic", user_id: "svc" }],
+    ["31: keeps a token_type it cannot place, and does not fail", { "token_type" => "MAC" }, { token_type: "MAC" }]
+  ].each do |name, members, expected|
+    it name do
+      response = client(token_http({ "access_token" => "at_new" }.merge(members)))
+                 .exchange_token(subject_token: "at_subject")
+
+      expect(response).to have_attributes(expected)
+    end
+  end
+
   it "23: calls the actor source on every exchange and sends actor_token with JWT type" do
     http = token_http
     calls = 0

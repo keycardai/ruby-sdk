@@ -25,18 +25,33 @@ module Keycardai
     # +scope+ is parsed from the space-separated wire value into an array;
     # +token_type+ defaults to "Bearer" when the server omits it. The complete
     # response body is preserved in +raw+.
+    #
+    # +user_id+, +username+ and +method+ are kept as received and are not
+    # checked here. OAuth.token_presentation reads them: +user_id+ for
+    # Basic, +username+ for Keycard-Password, and +method+ for the Keycard
+    # types.
+    #
+    # The member has the token response's name, +method+. It hides
+    # Kernel#method on a TokenResponse.
+    # rubocop:disable Lint/DataDefineOverride
     TokenResponse = Data.define(
-      :access_token, :token_type, :expires_in, :scope, :issued_token_type, :refresh_token, :id_token, :raw
+      :access_token, :token_type, :expires_in, :scope, :issued_token_type, :refresh_token, :id_token, :raw,
+      :user_id, :username, :method
     ) do
+      # rubocop:enable Lint/DataDefineOverride
       include PrintedForm::Serializable
 
-      # Shows every member except the access, refresh, and ID tokens, and
-      # only the field names of +raw+. #to_h and +raw+ keep the tokens, so a
-      # stored response can be used.
+      def initialize(user_id: nil, username: nil, method: nil, **)
+        super
+      end
+
+      # Shows every member except the access, refresh, and ID tokens, the
+      # user ID and the username, and only the field names of +raw+. #to_h
+      # and +raw+ include them.
       #
       # @return [String]
       def inspect
-        shown = to_h.except(:access_token, :refresh_token, :id_token, :raw)
+        shown = to_h.except(:access_token, :refresh_token, :id_token, :raw, :user_id, :username)
                     .map { |name, value| "#{name}=#{value.inspect}" }
         "#<data #{self.class} #{shown.join(", ")}, raw=#{raw.to_h.keys.inspect}>"
       end
@@ -55,7 +70,10 @@ module Keycardai
           issued_token_type: payload["issued_token_type"],
           refresh_token: payload["refresh_token"],
           id_token: payload["id_token"],
-          raw: payload
+          raw: payload,
+          user_id: payload["user_id"],
+          username: payload["username"],
+          method: payload["method"]
         )
       end
 

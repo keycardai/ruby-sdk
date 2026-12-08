@@ -25,6 +25,9 @@ Capabilities:
 - Application credentials: ClientSecret (incl. multi-zone), WebIdentity (RFC 7523),
   WorkloadIdentity with pluggable identity token sources, and opt-in discovery
 - AccessContext: the non-throwing per-request container for delegated tokens
+- Credential placement: send a `Bearer`, `Basic`, `Keycard-API-Key` or
+  `Keycard-Password` token where its resource expects it, with origin and
+  redirect checks
 - Resource tokens from the local Keycard agent, with no application credential
 
 ## Quickstart
@@ -114,6 +117,41 @@ context.failed_resources
 
 One resource failing never takes down the others; the failure lands on the
 context rather than raising, and `access` is where you choose to raise.
+
+### Send a token to its resource
+
+A token from Keycard has a `token_type`. A `Keycard-API-Key` or
+`Keycard-Password` token also has a `method` that says where the API expects
+it: a header, a query parameter, a cookie, or an `Authorization` scheme.
+`AccessContext#http_client` places each token for you.
+
+```ruby
+http = context.http_client
+
+begin
+  response = http.get("https://api.github.com/user/repos")
+rescue Keycardai::OAuth::CredentialPlacementError => e
+  # e.reason: invalid_method, invalid_origin, redirect_refused, ...
+  raise
+rescue Keycardai::OAuth::ResourceAccessError => e
+  # the exchange for this resource failed; e.error_type says how
+  raise
+end
+response.status
+```
+
+The client sends a token only to the origin and path of the resource it was
+granted for. A request to any other URL goes out unchanged. The client
+follows redirects itself. It calls `allow_redirect` before each hop from a
+request that has the credential. A hop that is not under the same
+resource does not get the credential. The default `allow_redirect` allows
+the same scheme, host and port only. `get`, `post_form`, `post_json` and `request(method, url, ...)`
+return `Keycardai::OAuth::HTTP::Response`.
+
+To send the fields some other way, place them with
+`Keycardai::OAuth.token_presentation(token)`, which returns the `headers`,
+`query` and `cookies` to set. Check every redirect hop with
+`Keycardai::OAuth.default_allow_redirect` or a stricter function.
 
 ### Read the signed-in user's claims
 

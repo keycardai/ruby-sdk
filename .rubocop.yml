@@ -44,3 +44,10 @@ Lint/UnusedMethodArgument:
 Naming/AccessorMethodName:
   Exclude:
     - "oauth/lib/keycardai/oauth/access_context.rb"
+
+# default_allow_header and default_allow_redirect are the cross-SDK names
+# (keycard-sdk-spec credential-placement.md).
+Naming/PredicateMethod:
+  AllowedMethods:
+    - default_allow_header
+    - default_allow_redirect

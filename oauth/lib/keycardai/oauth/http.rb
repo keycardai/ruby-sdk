@@ -290,6 +290,25 @@ module Keycardai
           perform(uri, request, timeout)
         end
 
+        # Send a request with any method.
+        #
+        # @param method [String] such as "GET", "PUT" or "DELETE"
+        # @param url [String]
+        # @param headers [Hash{String => String, Array<String>}] Net::HTTP
+        #   joins an Array value with ", " into one line
+        # @param body [String, nil] sent as given; nil sends the request without a body
+        # @param timeout [Numeric, nil] open, read and write timeout in seconds
+        # @return [Response]
+        # @raise [NetworkError] on DNS, TLS, connect, or timeout failures
+        def request(method, url, headers: {}, body: nil, timeout: nil)
+          uri = URI(url)
+          verb = method.to_s.upcase
+          request = Net::HTTPGenericRequest.new(verb, !body.nil?, verb != "HEAD", uri)
+          headers.each { |name, value| request[name] = value }
+          request.body = body unless body.nil?
+          perform(uri, request, timeout)
+        end
+
         private
 
         def perform(uri, request, timeout)

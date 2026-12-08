@@ -29,9 +29,23 @@ RSpec.describe "printed forms" do
     it "leaves out the access, refresh, and ID tokens and shows the other fields" do
       expect_printed(token, '#<data Keycardai::OAuth::TokenResponse token_type="Bearer", expires_in=3600, ' \
                             'scope=["read", "write"], ' \
-                            'issued_token_type="urn:ietf:params:oauth:token-type:access_token", ' \
+                            'issued_token_type="urn:ietf:params:oauth:token-type:access_token", method=nil, ' \
                             'raw=["access_token", "token_type", "expires_in", "scope", "issued_token_type", ' \
                             '"refresh_token", "id_token"]>')
+    end
+
+    it "leaves out the user ID and the username and shows the method" do
+      basic = described_class.from_wire({ "access_token" => "at-s3cr3t", "token_type" => "Basic",
+                                          "user_id" => "uid-s3cr3t" })
+      password = described_class.from_wire({ "access_token" => "at-s3cr3t", "token_type" => "Keycard-Password",
+                                             "username" => "user-s3cr3t", "method" => { "username" => {} } })
+
+      [basic, password].each do |value|
+        printed_forms(value).each_value do |text|
+          expect(text).not_to include("s3cr3t")
+        end
+      end
+      expect(password.inspect).to include('method={"username" => {}}')
     end
 
     it "leaves the tokens out of an object that holds the response" do

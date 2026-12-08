@@ -57,6 +57,22 @@ RSpec.describe Keycardai::OAuth::HTTP::NetHTTPClient do
     end
   end
 
+  [
+    { verb: "PUT", body: "data", body_permitted: true },
+    { verb: "delete", body: nil, body_permitted: false },
+    { verb: "HEAD", body: nil, body_permitted: false }
+  ].each do |row|
+    it "request sends #{row[:verb]} with its headers and body" do
+      client.request(row[:verb], "https://api.test/x?q=1", headers: { "Cookie" => "a=1; b=2", "X-Key" => "v" },
+                                                           body: row[:body])
+      sent = sessions.first.requests.first
+
+      expect([sent.method, sent.path, sent.body, sent.request_body_permitted?])
+        .to eq([row[:verb].upcase, "/x?q=1", row[:body], row[:body_permitted]])
+      expect([sent["Cookie"], sent["X-Key"]]).to eq(["a=1; b=2", "v"])
+    end
+  end
+
   it "reuses one session for two same-thread requests to one host" do
     client.get("https://zone.example/a")
     client.post_form("https://zone.example/token", { "grant_type" => "x" })

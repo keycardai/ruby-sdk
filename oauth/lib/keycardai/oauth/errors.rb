@@ -188,7 +188,8 @@ module Keycardai
     # missing_token (the resource was never granted). For missing_token,
     # available_resources lists what was granted.
     class ResourceAccessError < Keycardai::Error
-      # @return [String]
+      # @return [String, nil] nil for a global_error that
+      #   AccessContextHTTPClient raises before it finds a resource
       attr_reader :resource
       # @return [String] global_error | resource_error | missing_token
       attr_reader :error_type
@@ -203,6 +204,30 @@ module Keycardai
         @error_type = error_type
         @available_resources = available_resources
         @error_details = error_details
+      end
+    end
+
+    # Raised when OAuth.token_presentation cannot place a credential, or
+    # the AccessContext client refuses to send one. +reason+ is one of
+    # unsupported_token_type, invalid_method, invalid_credential,
+    # invalid_origin, invalid_path, ambiguous_resource, too_many_redirects
+    # or redirect_refused. The message names the token type or host and the
+    # rule that failed. It does not include a secret.
+    class CredentialPlacementError < Keycardai::Error
+      # @return [String]
+      attr_reader :reason
+
+      def initialize(message, reason:)
+        super(message)
+        @reason = reason
+      end
+
+      # The same call fails the same way until the zone's configuration, the
+      # origin or the redirect changes.
+      #
+      # @return [false]
+      def retryable?
+        false
       end
     end
 
