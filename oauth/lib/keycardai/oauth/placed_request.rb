@@ -26,12 +26,12 @@ module Keycardai
         [headers, uri]
       end
 
-      # Removes every header, query parameter and cookie that has the name
-      # of a placed field.
+      # Removes every Authorization header, and every header, query
+      # parameter and cookie that has the name of a placed field.
       #
       # @return [Array(Hash, URI::Generic)] the headers and the URL
       def strip(headers, uri, presentation)
-        headers = without_headers(headers, presentation.headers.keys)
+        headers = without_headers(headers, ["Authorization", *presentation.headers.keys])
         headers = without_cookies(headers, presentation.cookies.keys) unless presentation.cookies.empty?
         [headers, without_query(uri, presentation.query.keys)]
       end

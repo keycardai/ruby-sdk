@@ -347,6 +347,15 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(base.sent).to be_empty
     end
 
+    it "34a: a recorded error for an http resource that is not loopback raises resource_error, not invalid_origin" do
+      resource = "http://api.example"
+      context = described_class.new.tap { |ctx| ctx.set_resource_error(resource, RuntimeError.new("denied")) }
+
+      expect { context.http_client(http_client: base).get("#{resource}/x") }
+        .to raise_error(Keycardai::OAuth::ResourceAccessError) { |error| expect(error.error_type).to eq("resource_error") }
+      expect(base.sent).to be_empty
+    end
+
     it "35: a global error is raised for every request, and nothing is sent" do
       context = described_class.new.tap { |ctx| ctx.set_error(RuntimeError.new("down")) }
       client = context.http_client(http_client: base)
@@ -522,6 +531,15 @@ RSpec.describe Keycardai::OAuth::AccessContext do
         .get("#{api}/a/1")
 
       expect(routes.sent.map(&:headers)).to eq([{ "X-API-Key" => "k" }, {}, {}])
+    end
+
+    it "46c: a hop without the credential does not get the caller's Authorization" do
+      routes = redirecting("#{api}/a/1" => "/public")
+      http({ "#{api}/a" => api_key_token(header_key) }, base: routes)
+        .get("#{api}/a/1", headers: { "Authorization" => "Bearer app", "Accept" => "*/*" })
+
+      expect(routes.sent.map { |sent| [sent.url, sent.headers] })
+        .to eq([["#{api}/a/1", { "Accept" => "*/*", "X-API-Key" => "k" }], ["#{api}/public", { "Accept" => "*/*" }]])
     end
 
     it "47: a placed query parameter is removed from Location before allow_redirect and the hop" do

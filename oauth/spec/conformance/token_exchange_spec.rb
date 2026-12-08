@@ -297,6 +297,23 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
       .to raise_error(Keycardai::OAuth::ProtocolError) { |e| expect(e.code).to eq("invalid_response") }
   end
 
+  it "31a: rejects a token response whose token_type is not a string" do
+    http = token_http({ "access_token" => "at_new", "token_type" => 7 })
+
+    expect { client(http).exchange_token(subject_token: "at_subject") }
+      .to raise_error(Keycardai::OAuth::ProtocolError) { |e|
+        expect(e.code).to eq("invalid_response")
+        expect(e.message).to eq("token response token_type is not a string")
+      }
+  end
+
+  it "reads a null token_type as absent" do
+    response = client(token_http({ "access_token" => "at_new", "token_type" => nil }))
+               .exchange_token(subject_token: "at_subject")
+
+    expect(response.token_type).to eq("Bearer")
+  end
+
   api_key_method = { "in" => "query", "name" => "api_key" }
   password_method = { "username" => { "in" => "query", "name" => "client_id" },
                       "password" => { "in" => "header", "name" => "Authorization" } }

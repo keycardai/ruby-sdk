@@ -59,7 +59,8 @@ module Keycardai
       # @param payload [Hash] the parsed token-endpoint response body
       # @return [TokenResponse]
       # @raise [ProtocolError] invalid_response when the response has no
-      #   access token, or a scope that is not a string
+      #   access token, or a token_type or scope that is not a string. A
+      #   null token_type is absent.
       def self.from_wire(payload)
         validate(payload)
         new(
@@ -82,9 +83,12 @@ module Keycardai
         unless access_token.is_a?(String) && !access_token.empty?
           raise ProtocolError.new("token response has no access_token", code: "invalid_response")
         end
-        return if payload["scope"].nil? || payload["scope"].is_a?(String)
 
-        raise ProtocolError.new("token response scope is not a string", code: "invalid_response")
+        %w[token_type scope].each do |member|
+          next if payload[member].nil? || payload[member].is_a?(String)
+
+          raise ProtocolError.new("token response #{member} is not a string", code: "invalid_response")
+        end
       end
       private_class_method :validate
     end
