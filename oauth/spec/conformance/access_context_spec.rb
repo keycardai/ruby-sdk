@@ -858,6 +858,79 @@ RSpec.describe Keycardai::OAuth::AccessContext do
         expect(response.headers).to eq("Location" => "/b?api_key=k")
       end
 
+      # A loopback server answers /plain with 200, /old with a 302 to /new,
+      # and /keep with a 300 whose Location has the key. Every value the
+      # returned response holds is searched for the key.
+      describe "through NetHTTPClient against a loopback server" do
+        let(:key) { "key-s3cr3t" }
+        let(:server) { TCPServer.new("127.0.0.1", 0) }
+        let(:origin) { "http://127.0.0.1:#{server.addr[1]}" }
+        let(:received) { Queue.new }
+
+        def answer(path)
+          case path.split("?").first
+          when "/old" then "302 Found\r\nLocation: /new"
+          when "/keep" then "300 Multiple Choices\r\nLocation: /b?api_key=#{key}&x=1"
+          else "200 OK"
+          end
+        end
+
+        def serve
+          Thread.new do
+            loop do
+              socket = server.accept
+              path = socket.gets.split[1]
+              received << path
+              nil until socket.gets == "\r\n"
+              socket.write("HTTP/1.1 #{answer(path)}\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+              socket.close
+            end
+          end
+        end
+
+        # Every String reachable from the value: Data members, instance
+        # variables, Hash keys and values, Array items, and an exception's
+        # message and cause.
+        def strings_in(value, seen = {}.compare_by_identity)
+          return [] if value.nil? || seen.key?(value)
+
+          seen[value] = true
+          return [value] if value.is_a?(String)
+
+          parts_of(value).flat_map { |part| strings_in(part, seen) }
+        end
+
+        def parts_of(value)
+          parts = value.instance_variables.map { |name| value.instance_variable_get(name) }
+          case value
+          when Data then parts + value.to_h.to_a.flatten
+          when Hash, Array then parts + value.to_a.flatten
+          when Exception then parts + [value.message, value.cause]
+          else parts
+          end
+        end
+
+        {
+          "a 200" => ["/plain", ["/plain?api_key=key-s3cr3t"], 200],
+          "a followed redirect" => ["/old", ["/old?api_key=key-s3cr3t", "/new?api_key=key-s3cr3t"], 200],
+          "a redirect it returns" => ["/keep", ["/keep?api_key=key-s3cr3t"], 300]
+        }.each do |name, (path, paths, status)|
+          it "returns a response to #{name} that does not hold the key" do
+            thread = serve
+            client = described_class.new(origin => api_key_token(query_key, key: key)).http_client
+            response = client.get("#{origin}#{path}")
+            sent = Array.new(paths.size) { received.pop }
+            thread.kill
+            server.close
+
+            expect([sent, response.status]).to eq([paths, status])
+            expect(strings_in(response)).to include("ok")
+            expect(strings_in(response).grep(/s3cr3t|api_key/)).to eq([])
+            expect(response.inspect).not_to include(key)
+          end
+        end
+      end
+
       it "refuses an allow_header or allow_redirect that does not respond to call" do
         [{ allow_header: "X-API-Key" }, { allow_redirect: true }].each do |options|
           expect { described_class.new.http_client(http_client: base, **options) }
