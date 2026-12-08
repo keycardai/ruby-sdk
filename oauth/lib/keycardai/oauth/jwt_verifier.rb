@@ -2,6 +2,7 @@
 
 require "json"
 require "openssl"
+require_relative "jwt_algorithms"
 
 module Keycardai
   module OAuth
@@ -9,17 +10,17 @@ module Keycardai
     # profile, fail-closed. Cheap policy checks (algorithm, trusted issuer,
     # required claims, expiry, audience, kid) run before any key resolution,
     # so a token carrying an attacker-controlled iss never drives key lookup
-    # or network I/O. Verification keys are resolved by (issuer, kid) through
+    # or network I/O. Verification keys are resolved by (issuer, kid, alg) through
     # the injected keyring (see JWKSKeyring).
     #
     # Every rejection raises InvalidTokenError; misconfiguration raises
     # ConfigurationError at construction.
     class JWTVerifier
-      SUPPORTED_ALGORITHMS = ["RS256"].freeze
+      SUPPORTED_ALGORITHMS = JWTAlgorithms::DEFAULT
       REQUIRED_CLAIMS = %w[iss sub aud exp iat client_id].freeze
 
       # @param issuers [String, Array<String>] trusted-issuer allowlist
-      # @param keyring [#key] resolves a verification key for (issuer, kid)
+      # @param keyring [#key] resolves a verification key for (issuer, kid, alg)
       # @param audiences [String, Array<String>, nil] when set, the token's aud
       #   must intersect this set
       # @param algorithms [Array<String>] allowed alg header values
@@ -32,12 +33,9 @@ module Keycardai
         @issuers = Array(issuers).reject { |issuer| issuer.nil? || issuer.empty? }
         raise ConfigurationError, "JWTVerifier requires at least one trusted issuer" if @issuers.empty?
 
-        unimplemented = Array(algorithms) - SUPPORTED_ALGORITHMS
-        raise ConfigurationError, "unimplemented algorithms: #{unimplemented.join(", ")}" unless unimplemented.empty?
-
         @keyring = keyring
         @audiences = audiences.nil? ? nil : Array(audiences)
-        @algorithms = Array(algorithms)
+        @algorithms = JWTAlgorithms.validate(algorithms)
         @clock_skew = clock_skew
         @clock = clock
       end
@@ -50,16 +48,16 @@ module Keycardai
       # @raise [JWKSError] when key resolution fails (see JWKSKeyring)
       def verify(token)
         header, claims, signature, signing_input = decode_parts(token)
-        check_algorithm(header)
+        algorithm = check_algorithm(header)
         check_issuer(claims)
         check_required_claims(claims)
         check_temporal(claims)
         check_audience(claims)
         kid = header["kid"]
-        raise InvalidTokenError, "token header has no kid" if kid.nil? || kid.empty?
+        raise InvalidTokenError, "token header has no kid" unless kid.is_a?(String) && !kid.empty?
 
-        key = @keyring.key(claims["iss"], kid)
-        check_signature(key, signature, signing_input)
+        key = @keyring.key(claims["iss"], kid, algorithm)
+        check_signature(key, algorithm, signature, signing_input)
         claims
       end
 
@@ -94,9 +92,11 @@ module Keycardai
 
       def check_algorithm(header)
         algorithm = header["alg"]
-        raise InvalidTokenError, "token alg is missing" if algorithm.nil? || algorithm.empty?
+        raise InvalidTokenError, "token alg is missing or invalid" unless algorithm.is_a?(String) && !algorithm.empty?
         raise InvalidTokenError, "token alg none is rejected" if algorithm.casecmp("none").zero?
         raise InvalidTokenError, "token alg #{algorithm} is not allowed" unless @algorithms.include?(algorithm)
+
+        algorithm
       end
 
       def check_issuer(claims)
@@ -133,12 +133,15 @@ module Keycardai
         raise InvalidTokenError, "token audience does not match"
       end
 
-      def check_signature(key, signature, signing_input)
-        # RS256: RSASSA-PKCS1-v1_5 with SHA-256.
-        return if key.verify(OpenSSL::Digest.new("SHA256"), signature, signing_input)
+      def check_signature(key, algorithm, signature, signing_input)
+        unless JWTAlgorithms.key_matches?(key, algorithm)
+          raise InvalidTokenError, "token algorithm does not match the verification key"
+        end
+
+        return if JWTAlgorithms.verify(key, algorithm, signature, signing_input)
 
         raise InvalidTokenError, "token signature does not validate"
-      rescue OpenSSL::PKey::PKeyError
+      rescue OpenSSL::OpenSSLError
         raise InvalidTokenError, "token signature does not validate"
       end
     end

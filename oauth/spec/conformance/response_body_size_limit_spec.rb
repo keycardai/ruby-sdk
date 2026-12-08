@@ -136,12 +136,12 @@ RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
         issuer_ref = url
         clock = FakeClock.new
         keyring = Keycardai::OAuth::JWKSKeyring.new(clock: clock)
-        expect { keyring.key(url, "k1") }.to raise_error(Keycardai::OAuth::JWKSDiscoveryError)
+        expect { keyring.key(url, "k1", "RS256") }.to raise_error(Keycardai::OAuth::JWKSDiscoveryError)
         expect(calls).to eq(1)
 
         fail_first = false
         clock.sleep(1.2) if status == 503
-        expect { keyring.key(url, "k1") }.to raise_error(Keycardai::OAuth::JWKSKeyNotFoundError)
+        expect { keyring.key(url, "k1", "RS256") }.to raise_error(Keycardai::OAuth::JWKSKeyNotFoundError)
         expect(calls).to be >= 2
       end
     end
@@ -158,7 +158,7 @@ RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
     with_http_server(jwks_handler) do |url|
       issuer_ref = url
       keyring = Keycardai::OAuth::JWKSKeyring.new
-      expect { keyring.key(url, "k1") }.to raise_error(Keycardai::OAuth::JWKSFetchError)
+      expect { keyring.key(url, "k1", "RS256") }.to raise_error(Keycardai::OAuth::JWKSFetchError)
     end
   end
 

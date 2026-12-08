@@ -1,19 +1,17 @@
 # frozen_string_literal: true
 
-require "base64"
 require "json"
-require "jwt"
-require "openssl"
 require "uri"
+require_relative "jwt_algorithms"
 
 module Keycardai
   module OAuth
     # Resolves and caches JWKS verification keys for an issuer (RFC 7517), so
     # bearer-token verification on a hot path does not hit the network per
-    # request. Resolution is a lookup keyed by (issuer, kid): discover the
+    # request. Resolution is a lookup keyed by (issuer, kid, alg): discover the
     # issuer's jwks_uri (RFC 8414), fetch the key set, select the key matching
-    # the kid. Both steps are cached with a TTL; the key cache is bounded and
-    # evicts its oldest entry on overflow.
+    # the kid and algorithm. Both steps are cached with a TTL; the bounded key
+    # cache evicts its oldest entry on overflow.
     #
     # The cache is in-memory and local to this instance. Thread-safe:
     # concurrent resolutions for the same issuer are de-duplicated so a burst
@@ -55,22 +53,24 @@ module Keycardai
         @mutex = Mutex.new
       end
 
-      # Resolve the verification key for a token's issuer and kid.
+      # Resolve the verification key for a token's issuer, kid and algorithm.
       #
       # @param issuer [String] the token issuer URL
       # @param kid [String] the kid from the JWT header
+      # @param alg [String] the alg from the JWT header
       # @return [OpenSSL::PKey::PKey] the verification key
       # @raise [JWKSDiscoveryError] discovery failed or metadata has no jwks_uri
       # @raise [JWKSUriValidationError] jwks_uri is cross-origin with the issuer
       # @raise [JWKSFetchError] the JWKS endpoint failed
-      # @raise [JWKSKeyNotFoundError] the fetched JWKS has no usable key for the kid
-      def key(issuer, kid)
-        cached = @mutex.synchronize { fresh_key(issuer, kid) }
+      # @raise [JWKSKeyNotFoundError] the fetched JWKS has no usable key for the kid and alg
+      def key(issuer, kid, alg)
+        lookup = [issuer, kid, alg]
+        cached = @mutex.synchronize { fresh_key(lookup) }
         return cached if cached
 
         issuer_lock(issuer).synchronize do
-          cached = @mutex.synchronize { fresh_key(issuer, kid) }
-          cached || resolve(issuer, kid)
+          cached = @mutex.synchronize { fresh_key(lookup) }
+          cached || resolve(lookup)
         end
       end
 
@@ -81,7 +81,7 @@ module Keycardai
       def invalidate(issuer = nil)
         @mutex.synchronize do
           if issuer
-            @keys.delete_if { |(cached_issuer, _), _| cached_issuer == issuer }
+            @keys.delete_if { |(cached_issuer, _kid, _alg), _| cached_issuer == issuer }
             entry = @discovery.delete(issuer)
             @key_sets.delete(entry[:jwks_uri]) if entry
             @discovery_retry.delete(issuer)
@@ -98,8 +98,8 @@ module Keycardai
 
       private
 
-      def fresh_key(issuer, kid)
-        entry = @keys[[issuer, kid]]
+      def fresh_key(lookup)
+        entry = @keys[lookup]
         return nil unless entry
         return nil if now - entry[:cached_at] > @key_ttl
 
@@ -110,47 +110,43 @@ module Keycardai
         @mutex.synchronize { @issuer_locks[issuer] ||= Mutex.new }
       end
 
-      def resolve(issuer, kid)
-        key = key_from_set(kid, resolve_jwks_uri(issuer))
-        raise JWKSKeyNotFoundError, "kid #{kid.inspect} not found in JWKS for #{issuer}" unless key
+      def resolve(lookup)
+        issuer, kid, alg = lookup
+        key = key_from_set(kid, alg, resolve_jwks_uri(issuer))
+        raise JWKSKeyNotFoundError, "kid #{kid.inspect} not found in JWKS for #{issuer} with alg #{alg}" unless key
 
-        key.tap { cache_key(issuer, kid, key) }
+        key.tap { cache_key(lookup, key) }
       end
 
-      # Try the cached set first. If it has no usable key for the kid, refetch
-      # at most once per cooldown so a rotated-in key can be found.
-      def key_from_set(kid, jwks_uri)
-        if (cached = fresh_key_set(jwks_uri))
-          key = find_key(cached[:keys], kid)
-          return key if key || now - cached[:fetched_at] < @refetch_cooldown
+      def key_from_set(kid, alg, jwks_uri)
+        observed = fresh_key_set(jwks_uri)
+        lock = @mutex.synchronize { @jwks_locks[jwks_uri] ||= Mutex.new }
+        lock.synchronize do
+          cached = fresh_key_set(jwks_uri)
+          if cached
+            matches = matching_kids(cached[:keys], kid)
+            return find_key(matches, alg) if !cached.equal?(observed) || !matches.empty? || in_cooldown?(cached)
+          end
+
+          find_key(matching_kids(refresh_jwks(jwks_uri), kid), alg)
         end
-
-        find_key(refresh_jwks(jwks_uri), kid)
       end
 
-      def find_key(keys, kid)
-        keys.lazy.grep(Hash).filter_map do |jwk|
-          next unless [jwk["kid"], jwk["kty"], jwk.fetch("use", "sig"),
-                       jwk.fetch("alg", "RS256")] == [kid, "RSA", "sig", "RS256"]
+      def matching_kids(keys, kid)
+        keys.grep(Hash).select { |jwk| jwk["kid"] == kid }
+      end
 
-          next unless (parameters = jwk.values_at("n", "e")).all?(/\A[A-Za-z0-9_-]+={0,2}\z/)
+      def in_cooldown?(cached)
+        now - cached[:fetched_at] < @refetch_cooldown
+      end
 
-          Base64.urlsafe_decode64(parameters.first)
-          Base64.urlsafe_decode64(parameters.last)
-
-          key = JWT::JWK.import(jwk.transform_keys(&:to_sym)).verify_key
-          key if key.is_a?(OpenSSL::PKey::RSA)
-        rescue JWT::DecodeError, OpenSSL::OpenSSLError, ArgumentError
-          nil
-        end.first
+      def find_key(keys, alg)
+        keys.lazy.filter_map { |jwk| JWTAlgorithms.import_jwk(jwk, alg) }.first
       end
 
       def refresh_jwks(jwks_uri)
-        lock = @mutex.synchronize { @jwks_locks[jwks_uri] ||= Mutex.new }
-        lock.synchronize do
-          @jwks_retry.fetch(jwks_uri) { fetch_jwks(jwks_uri) }.tap do |fetched|
-            @mutex.synchronize { @key_sets[jwks_uri] = { keys: fetched, fetched_at: now } }
-          end
+        @jwks_retry.fetch(jwks_uri) { fetch_jwks(jwks_uri) }.tap do |fetched|
+          @mutex.synchronize { @key_sets[jwks_uri] = { keys: fetched, fetched_at: now } }
         end
       end
 
@@ -213,10 +209,10 @@ module Keycardai
         raise JWKSFetchError, "JWKS fetch from #{jwks_uri} returned HTTP #{response.status}", cause: error
       end
 
-      def cache_key(issuer, kid, key)
+      def cache_key(lookup, key)
         @mutex.synchronize do
           @keys.shift while @keys.size >= MAX_CACHED_KEYS
-          @keys[[issuer, kid]] = { key: key, cached_at: now }
+          @keys[lookup] = { key: key, cached_at: now }
         end
       end
 

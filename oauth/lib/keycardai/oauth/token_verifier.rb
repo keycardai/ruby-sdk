@@ -94,6 +94,7 @@ module Keycardai
       # @param issuers [String, Array<String>, Hash{String => String}, nil] trusted zone issuer URL(s)
       # @param issuer [String, nil] single issuer URL, or base issuer URL for zone-scoped modes
       # @param audiences [String, Array<String>, nil] accepted audiences in multi_resource or legacy mode
+      # @param algorithms [Array<String>] allowed JWT algorithms, defaulting to RS256
       # @param resource_identifier [String, nil] exact HTTP(S) URL or URN in single-resource mode
       # @param resource_identifiers_by_zone [Hash{String => String}, nil] zone ID to identifier map
       # @param multi_resource [Boolean] explicit multi-resource or shared-discovery opt-in
@@ -104,8 +105,9 @@ module Keycardai
       # @param discovery_ttl [Numeric] jwks_uri cache lifetime in seconds
       # @param fetch_timeout [Numeric] discovery and JWKS fetch timeout
       # @param clock [#call] returns the current Time; override in tests
-      # @raise [ConfigurationError] invalid or conflicting mode options or no trusted issuer
+      # @raise [ConfigurationError] invalid mode options, no trusted issuer, or unsupported JWT algorithm
       def initialize(issuers: nil, issuer: nil, audiences: nil,
+                     algorithms: JWTAlgorithms::DEFAULT,
                      resource_identifier: nil, resource_identifiers_by_zone: nil,
                      multi_resource: false, allow_any_audience: false,
                      resource_binding: nil,
@@ -121,6 +123,7 @@ module Keycardai
           component: "Keycardai::OAuth::TokenVerifier"
         )
         @issuers, @zone_issuers = resolve_issuers(issuers, issuer)
+        @algorithms = JWTAlgorithms.validate(algorithms)
         @clock = clock
         @keyring = JWKSKeyring.new(http_client: http_client, key_ttl: key_ttl,
                                    discovery_ttl: discovery_ttl, fetch_timeout: fetch_timeout, clock: clock)
@@ -242,7 +245,7 @@ module Keycardai
 
       def verify_against(issuers, token, audiences)
         claims = JWTVerifier.new(issuers: issuers, keyring: @keyring, audiences: audiences,
-                                 clock: @clock).verify(token)
+                                 algorithms: @algorithms, clock: @clock).verify(token)
         audience = claims["aud"]
         claims = claims.merge("aud" => [audience]) if audience.is_a?(String)
         AccessToken.new(token: token, claims: claims)
