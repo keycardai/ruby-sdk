@@ -931,6 +931,51 @@ RSpec.describe Keycardai::OAuth::AccessContext do
         end
       end
 
+      # A keep-alive loopback server counts the connections it accepts and
+      # the requests it answers.
+      it "shares one connection across contexts that use the default base" do
+        server = TCPServer.new("127.0.0.1", 0)
+        counts = { connections: 0, requests: 0 }
+        thread = Thread.new do
+          loop do
+            socket = server.accept
+            counts[:connections] += 1
+            Thread.new(socket) do |conn|
+              while conn.gets
+                nil until conn.gets == "\r\n"
+                counts[:requests] += 1
+                conn.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+              end
+            rescue IOError, SystemCallError
+              nil
+            end
+          end
+        end
+        origin = "http://127.0.0.1:#{server.addr[1]}"
+        3.times { described_class.new(origin => placement_token).http_client.get("#{origin}/x") }
+        thread.kill
+        server.close
+
+        expect(counts).to eq(connections: 1, requests: 3)
+      end
+
+      it "builds a new default base in a forked child, and keeps the parent's" do
+        skip "fork is not available" unless Process.respond_to?(:fork)
+
+        parent = described_class.default_http_client
+        reader, writer = IO.pipe
+        child = fork do
+          reader.close
+          writer.write(described_class.default_http_client.equal?(parent) ? "shared" : "new")
+          writer.close
+          exit!(0)
+        end
+        writer.close
+        Process.wait(child)
+
+        expect([reader.read, described_class.default_http_client.equal?(parent)]).to eq(["new", true])
+      end
+
       it "refuses an allow_header or allow_redirect that does not respond to call" do
         [{ allow_header: "X-API-Key" }, { allow_redirect: true }].each do |options|
           expect { described_class.new.http_client(http_client: base, **options) }

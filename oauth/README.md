@@ -148,6 +148,10 @@ resource does not get the credential. The default `allow_redirect` allows
 the same scheme, host and port only. `get`, `post_form`, `post_json` and `request(method, url, ...)`
 return `Keycardai::OAuth::HTTP::Response`.
 
+Unless you pass `http_client:`, every context sends through
+`AccessContext.default_http_client`, one `NetHTTPClient` per process. A
+client built for each request reuses its connections.
+
 To send the fields some other way, place them with
 `Keycardai::OAuth.token_presentation(token)`, which returns the `headers`,
 `query` and `cookies` to set. Check every redirect hop with

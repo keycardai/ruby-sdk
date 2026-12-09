@@ -13,6 +13,25 @@ module Keycardai
     # non-throwing getters (#resource_error, #error, #errors?, #status, ...),
     # so handlers can inspect state and choose to proceed, degrade, or fail.
     class AccessContext
+      DEFAULT_HTTP_CLIENT_LOCK = Mutex.new
+      private_constant :DEFAULT_HTTP_CLIENT_LOCK
+
+      # The base #http_client sends through when the caller passes none. It
+      # is one HTTP::NetHTTPClient per process, so contexts built per
+      # request share its connections. A forked child builds its own and
+      # does not use the parent's sockets.
+      #
+      # @return [HTTP::NetHTTPClient]
+      def self.default_http_client
+        DEFAULT_HTTP_CLIENT_LOCK.synchronize do
+          unless @default_http_client_pid == Process.pid
+            @default_http_client = HTTP::NetHTTPClient.new
+            @default_http_client_pid = Process.pid
+          end
+          @default_http_client
+        end
+      end
+
       # @param tokens [Hash{String => TokenResponse}] seed of successful exchanges
       def initialize(tokens = {})
         @tokens = tokens.dup
@@ -142,12 +161,12 @@ module Keycardai
       # @param allow_redirect [#call] decides whether to follow a redirect
       #   from a request that has the credential
       # @param http_client [#request, #follows_redirects?] sends each hop;
-      #   it must not follow redirects
+      #   it must not follow redirects. Defaults to AccessContext.default_http_client.
       # @return [AccessContextHTTPClient]
       # @raise [ConfigurationError] see AccessContextHTTPClient.new
       def http_client(allow_header: OAuth.method(:default_allow_header),
                       allow_redirect: OAuth.method(:default_allow_redirect),
-                      http_client: HTTP::NetHTTPClient.new)
+                      http_client: AccessContext.default_http_client)
         AccessContextHTTPClient.new(context: self, http_client: http_client, allow_header: allow_header,
                                     allow_redirect: allow_redirect)
       end
