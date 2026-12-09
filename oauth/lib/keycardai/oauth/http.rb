@@ -190,18 +190,22 @@ module Keycardai
 
       # Default transport backed by Net::HTTP. TLS is used for https URLs.
       #
-      # Sessions are kept open and reused per instance, per thread, per
-      # (host, port, scheme, timeout policy). A thread only ever touches its own
-      # sessions, so the request path takes no lock; a small mutex guards only
-      # the registry of per-thread session maps, and dead threads are swept from
-      # it whenever it is touched. There is no transparent retry: a keepalive
-      # connection the server dropped while idle surfaces as NetworkError on the
-      # next request, the same as any other failure.
+      # Each instance keeps a pool of idle sessions per (host, port, scheme,
+      # timeout policy). A request takes an idle session, or opens one, and
+      # returns it after it reads the whole response. A session serves one
+      # request at a time, so threads and fibers never share a socket. A
+      # request that fails finishes its session instead of returning it. A
+      # session idle longer than Net::HTTP's keep_alive_timeout is finished at
+      # the next checkout, because Net::HTTP would reconnect it anyway. A
+      # forked child starts with an empty pool and does not close the
+      # parent's sockets. There is no transparent retry: a keepalive
+      # connection the server dropped while idle surfaces as NetworkError on
+      # the next request, the same as any other failure.
       #
-      # Call {#close} when no requests are in flight to finish every session.
-      # An instance that is never closed, such as the throwaway client built by
-      # module-level function defaults, keeps its sessions until it is garbage
-      # collected, which closes the underlying sockets.
+      # Call {#close} to finish every idle session. An instance that is never
+      # closed, such as the throwaway client built by module-level function
+      # defaults, keeps its sessions until it is garbage collected, which
+      # closes the underlying sockets.
       class NetHTTPClient
         # Timeout in seconds when the caller supplies none.
         DEFAULT_TIMEOUT = 10
@@ -225,8 +229,9 @@ module Keycardai
 
         def initialize(max_response_bytes: MAX_RESPONSE_BODY_BYTES)
           @max_response_bytes = max_response_bytes
-          @registry = {}
-          @registry_mutex = Mutex.new
+          @idle = {}
+          @idle_mutex = Mutex.new
+          @pid = Process.pid
         end
 
         # Net::HTTP hands a redirect back to the caller rather than following
@@ -237,16 +242,17 @@ module Keycardai
           false
         end
 
-        # Finish every open session and clear the registry. The client stays
-        # usable; the next request opens fresh sessions. Call only when no
-        # requests are in flight on any thread.
+        # Finish every idle session and empty the pool. The client stays
+        # usable; the next request opens a new session. A session in use
+        # returns to the pool when its request ends.
         #
         # @return [void]
         def close
-          maps = @registry_mutex.synchronize do
-            @registry.values.tap { @registry.clear }
+          idle = @idle_mutex.synchronize do
+            forget_inherited_sessions
+            @idle.values.flatten(1).tap { @idle.clear }
           end
-          maps.each { |sessions| sessions.each_value { |http| finish(http) } }
+          idle.each { |entry| finish(entry.first) }
         end
 
         # @param url [String]
@@ -312,15 +318,16 @@ module Keycardai
         private
 
         def perform(uri, request, timeout)
-          deadline = timeout.is_a?(RequestDeadline)
-          http = session_for(uri, deadline: deadline)
+          key = [uri.host, uri.port, uri.scheme, timeout.is_a?(RequestDeadline)]
+          http = checkout(key)
           configure_http(http, timeout, request)
           response, body, body_error = execute_request(http, request)
+          completed = true
           build_response(response, body, body_error)
         rescue *TRANSPORT_ERRORS => e
           raise NetworkError, "request to #{uri.host} failed: #{e.class}"
         ensure
-          http.request_deadline = nil if deadline && http
+          checkin(key, http, reuse: completed) if http
         end
 
         def execute_request(http, request)
@@ -335,9 +342,6 @@ module Keycardai
 
           body, body_error = BoundedBodyReader.read(returned, limit: @max_response_bytes)
           [returned, body, body_error]
-        rescue ResponseBodyTooLargeError
-          finish(http)
-          raise
         end
 
         def configure_http(http, timeout, request)
@@ -357,40 +361,62 @@ module Keycardai
           Response.new(status: response.code.to_i, headers: response.to_hash, body: body, body_error: body_error)
         end
 
-        def session_for(uri, deadline:)
-          sessions = sessions_for_current_thread
-          key = [uri.host, uri.port, uri.scheme, deadline]
-          http = sessions[key]
-          return http if http&.started?
+        def checkout(key)
+          http, stale = @idle_mutex.synchronize { take_idle(key) }
+          stale.each { |entry| finish(entry.first) }
+          http || new_session(*key)
+        end
 
-          http = Net::HTTP.new(uri.host, uri.port)
+        # Caller holds @idle_mutex. Returns the most recently used session for
+        # +key+, and removes the sessions idle past their keep_alive_timeout.
+        # Each list holds the oldest return first.
+        def take_idle(key)
+          forget_inherited_sessions
+          idle = @idle[key] || []
+          now = monotonic_now
+          stale = idle.take_while { |http, idle_since| idle_since + http.keep_alive_timeout < now }
+          idle.shift(stale.size)
+          [idle.pop&.first, stale]
+        end
+
+        # Returns +http+ to the pool if its request completed and it is still
+        # open. Otherwise finishes it, so a session left mid-response never
+        # serves another request.
+        def checkin(key, http, reuse:)
+          http.request_deadline = nil if key.last
+          return finish(http) unless reuse && http.started?
+
+          @idle_mutex.synchronize do
+            forget_inherited_sessions
+            (@idle[key] ||= []) << [http, monotonic_now]
+          end
+        end
+
+        def new_session(host, port, scheme, deadline)
+          http = Net::HTTP.new(host, port)
           http.extend(DeadlineSession) if deadline
-          http.use_ssl = uri.scheme == "https"
+          http.use_ssl = scheme == "https"
           # Net::HTTP retries a failed GET once by default.
           http.max_retries = 0
           # By default Net::HTTP returns a body shorter than its
           # Content-Length without an error.
           http.ignore_eof = false
-          sessions[key] = http
+          http
         end
 
-        # A thread's own map is read without the mutex once it exists; the mutex
-        # is taken only to register a new thread or to close.
-        def sessions_for_current_thread
-          @registry[Thread.current] || @registry_mutex.synchronize do
-            sweep_dead_threads
-            @registry[Thread.current] ||= {}
-          end
+        # Caller holds @idle_mutex. In a forked child, drops the sessions
+        # inherited from the parent without finishing them. They use the
+        # parent's sockets, and finishing a TLS session sends close_notify on
+        # the parent's connection.
+        def forget_inherited_sessions
+          return if @pid == Process.pid
+
+          @idle = {}
+          @pid = Process.pid
         end
 
-        # Caller holds @registry_mutex.
-        def sweep_dead_threads
-          @registry.delete_if do |thread, sessions|
-            next false if thread.alive?
-
-            sessions.each_value { |http| finish(http) }
-            true
-          end
+        def monotonic_now
+          Process.clock_gettime(Process::CLOCK_MONOTONIC)
         end
 
         def finish(http)
