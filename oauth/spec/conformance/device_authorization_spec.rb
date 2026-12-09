@@ -724,12 +724,12 @@ RSpec.describe Keycardai::OAuth::DeviceAuthorizationClient do
         polls: -> { [oauth_error("expired_token")] },
         events: [[:wait, 5], :poll],
         error: Keycardai::OAuth::OAuthError, message: "token endpoint returned expired_token",
-        code: "expired_token", status: 400 },
+        code: "expired_token", status: 400, retryable: false },
       { row: "12", name: "invalid_grant from the server",
         polls: -> { [oauth_error("invalid_grant")] },
         events: [[:wait, 5], :poll],
         error: Keycardai::OAuth::OAuthError, message: "token endpoint returned invalid_grant",
-        code: "invalid_grant", status: 400 },
+        code: "invalid_grant", status: 400, retryable: false },
       { row: "13", name: "a network error doubles the interval",
         polls: -> { [network_failure] },
         events: [[:wait, 5], :poll],
@@ -836,6 +836,7 @@ RSpec.describe Keycardai::OAuth::DeviceAuthorizationClient do
           expect(&run).to raise_error(example[:error], example[:message]) { |e|
             expect(e).to be_an_instance_of(example[:error])
             expect([e.error, e.status]).to eq([example[:code], example[:status]]) if example.key?(:code)
+            expect(e.retryable?).to eq(example[:retryable]) if example.key?(:retryable)
             if example[:error] == poll_error
               expect(e.interval).to eq(example[:next_interval])
               expect(e.cause).to be_an_instance_of(example[:cause])

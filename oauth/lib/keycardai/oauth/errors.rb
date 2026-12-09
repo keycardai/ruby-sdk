@@ -60,7 +60,8 @@ module Keycardai
     # An OAuth error response from the authorization server (RFC 6749 §5.2).
     # Has the wire error code plus the optional description, URI, and reason.
     class OAuthError < HTTPError
-      PERMANENT_ERROR_CODES = %w[access_denied expired_token insufficient_authorization invalid_client].freeze
+      PERMANENT_ERROR_CODES = %w[access_denied expired_token insufficient_authorization invalid_client invalid_grant]
+                              .freeze
 
       # @return [String] the OAuth error code (e.g. invalid_grant)
       attr_reader :error
