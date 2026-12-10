@@ -15,6 +15,19 @@ module Keycardai
     #   use Keycardai::MCP::RequireBearerAuth, verifier: provider.token_verifier
     #   use provider.grant("https://api.example.com")
     class AuthProvider
+      # Exposes the provider's allowlist to stacked bearer gates.
+      class ProviderTokenVerifier < Keycardai::OAuth::TokenVerifier
+        def initialize(algorithms:, **options)
+          super
+          @provider_algorithms = algorithms
+        end
+
+        def algorithms
+          @provider_algorithms
+        end
+      end
+      private_constant :ProviderTokenVerifier
+
       # @return [Keycardai::OAuth::ResourceBinding]
       attr_reader :resource_binding
 
@@ -84,12 +97,12 @@ module Keycardai
       # @return [Keycardai::OAuth::TokenVerifier]
       def token_verifier
         @mutex.synchronize do
-          @token_verifier ||= Keycardai::OAuth::TokenVerifier.new(
+          @token_verifier ||= ProviderTokenVerifier.new(
             issuer: @zone_url,
             issuers: @resource_binding.zone_mode? ? nil : issuers,
             resource_binding: @resource_binding,
             http_client: @http_client,
-            **(@algorithms.nil? ? {} : { algorithms: @algorithms })
+            algorithms: @algorithms || Keycardai::OAuth::JWTAlgorithms::DEFAULT
           )
         end
       end
