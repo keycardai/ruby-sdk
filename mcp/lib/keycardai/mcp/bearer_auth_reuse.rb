@@ -24,11 +24,11 @@ module Keycardai
       end
 
       def reuse_or_verify(env, auth, binding, zone_id)
+        return call_per_zone(env, binding) if @resource_binding&.per_zone?
+
         if same_verifier?(env, auth) || (@algorithms && allowed_algorithm?(auth))
           return enforce_scopes(env, auth, binding, zone_id)
         end
-
-        return call_per_zone(env, binding) if @resource_binding&.per_zone?
 
         authenticate_request(env, binding, zone_id)
       end
@@ -38,13 +38,21 @@ module Keycardai
         verified_auth.equal?(auth) && verifier.equal?(@verifier)
       end
 
-      def verify_for_zone(token, zone_id, env)
+      def configure_zone_verification(base_issuer)
+        per_zone = @resource_binding&.per_zone?
+        validate_zone_resolver! if per_zone
+        return if @verifier.respond_to?(:verify_token_for_zone)
+
+        @zone_base_issuer = base_issuer.dup.freeze if base_issuer
+        @resource_binding.zone_issuers(@zone_base_issuer) if per_zone
+      end
+
+      def verify_for_zone(token, zone_id)
         return [@verifier.verify_token_for_zone(token, zone_id), nil] if @verifier.respond_to?(:verify_token_for_zone)
 
         token_info = @verifier.verify_token(token)
-        return [token_info, nil] if @resource_binding&.per_zone?
-
-        if token_info.respond_to?(:issuer) && RackSupport.verified_issuer_for_zone?(env, zone_id, token_info.issuer)
+        if @zone_base_issuer && token_info.respond_to?(:issuer) &&
+           token_info.issuer == Keycardai::OAuth::ResourceBinding.derive_zone_issuer(@zone_base_issuer, zone_id)
           return [token_info, nil]
         end
 

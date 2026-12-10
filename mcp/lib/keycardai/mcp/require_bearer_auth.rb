@@ -30,6 +30,7 @@ module Keycardai
       # @param verifier [#verify_token, nil] a TokenVerifier
       # @param zone_url [String, nil] zone issuer URL (builds a TokenVerifier when verifier is omitted)
       # @param issuer [String, nil] alias for zone_url / base issuer for zone modes
+      #   Required for per-zone verification with a verifier that only implements #verify_token.
       # @param required_scopes [Array<String>, String, nil] all-of scope set
       # @param resource_identifier [String, nil] exact HTTP(S) URL or URN in single-resource mode
       # @param resource_identifiers_by_zone [Hash{String => String}, nil] zone ID to identifier map
@@ -59,7 +60,7 @@ module Keycardai
             multi_resource: multi_resource, allow_any_audience: allow_any_audience, audiences: audiences
           }
         )
-        validate_zone_resolver! if @resource_binding&.per_zone?
+        configure_zone_verification(issuer || zone_url)
         return unless introspect
 
         @introspection = BearerIntrospection.new(verifier: @verifier, credential: credential, http_client: http_client,
@@ -151,7 +152,7 @@ module Keycardai
           return @introspection.verify_inherited_zone(token, zone_id, env)
         end
 
-        return verify_for_zone(token, zone_id, env) if zone_id
+        return verify_for_zone(token, zone_id) if zone_id
 
         [@verifier.verify_token(token), nil]
       rescue *UNAVAILABLE_ERRORS
