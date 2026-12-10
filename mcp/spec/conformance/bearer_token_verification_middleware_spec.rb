@@ -2,13 +2,16 @@
 
 require "jwt"
 require "openssl"
+require_relative "../../../oauth/spec/support/ml_dsa_vectors"
 
 # Conformance suite for keycard-sdk-spec
 # specs/server-bearer-auth/bearer-token-verification-middleware.md
-# (spec-version 8). Each numbered example maps to a Unit Tests row;
+# (spec-version 9). Each numbered example maps to a Unit Tests row;
 # rows exercising construction, resource binding, and audience verification use
 # a real TokenVerifier over in-memory zones.
 RSpec.describe Keycardai::MCP::RequireBearerAuth do
+  include MLDSAVectors
+
   let(:probe) { ProbeApp.new }
   let(:verifier) { FakeVerifier.new("at_valid" => access_token) }
 
@@ -64,6 +67,49 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
 
   def real_verifier(issuers: zone_issuer, **options)
     Keycardai::OAuth::TokenVerifier.new(issuers: issuers, http_client: zone_http, **options)
+  end
+
+  context "with the shared ML-DSA-65 vector" do
+    let(:issuer) { MLDSAVectors::DATA.fetch("trusted_issuer") }
+    let(:audience) { MLDSAVectors::DATA.fetch("audience") }
+    let(:transport) do
+      FakeHTTPClient.new do |url, _params|
+        case url
+        when "#{issuer}/.well-known/oauth-authorization-server"
+          http_json({ "issuer" => issuer, "jwks_uri" => "#{issuer}/jwks" })
+        when "#{issuer}/jwks"
+          http_json({ "keys" => [ml_dsa_jwk("ML-DSA-65")] })
+        else
+          http_json({}, status: 404)
+        end
+      end
+    end
+
+    [true, false].each do |opt_in|
+      it "26: #{opt_in ? "accepts with" : "rejects without"} the allowlist in both construction paths" do
+        require_ml_dsa("ML-DSA-65") if opt_in
+        allow(Time).to receive(:now).and_return(ml_dsa_now)
+        options = { zone_url: issuer, resource_identifier: audience, http_client: transport }
+        options[:algorithms] = ["ML-DSA-65"] if opt_in
+        provider = Keycardai::MCP::AuthProvider.new(**options)
+        standalone = described_class.new(probe, **options)
+        supplied = described_class.new(probe, verifier: provider.token_verifier)
+        [standalone, supplied].each do |gate|
+          uri = URI(audience)
+          env = rack_env(path: uri.path.empty? ? "/" : uri.path, host: uri.host,
+                         headers: { "Authorization" => "Bearer #{ml_dsa_token("ML-DSA-65")}" })
+          status, headers, = gate.call(env)
+          expect(status).to eq(opt_in ? 200 : 401)
+          expect(headers["www-authenticate"]).to include('error="invalid_token"') unless opt_in
+        end
+        expect(probe.ran?).to eq(opt_in)
+      end
+    end
+  end
+
+  it "27: rejects a supplied verifier together with an allowlist at construction" do
+    expect { middleware(algorithms: []) }
+      .to raise_error(Keycardai::OAuth::ConfigurationError, /supplied verifier/)
   end
 
   it "1: a missing Authorization header yields 401 with a resource_metadata challenge" do

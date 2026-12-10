@@ -28,12 +28,13 @@ module Keycardai
       # @param multi_resource [Boolean] explicit multi-resource or shared-discovery opt-in
       # @param allow_any_audience [Boolean] explicit opt-out from audience validation
       # @param audiences [String, Array<String>, nil] enforced on inbound tokens
+      # @param algorithms [Array<String>, nil] accepted JWT signing algorithms
       # @param http_client [#get, #post_form] pluggable transport
       # @param timeout [Numeric, nil]
       # @raise [Keycardai::OAuth::ConfigurationError] invalid or conflicting mode options
       def initialize(zone_url:, credential: nil, client_id: nil, client_secret: nil,
                      resource_identifier: nil, resource_identifiers_by_zone: nil,
-                     multi_resource: false, allow_any_audience: false, audiences: nil,
+                     multi_resource: false, allow_any_audience: false, audiences: nil, algorithms: nil,
                      http_client: Keycardai::OAuth::HTTP::NetHTTPClient.new, timeout: nil)
         @resource_binding = Keycardai::OAuth::ResourceBinding.resolve(
           resource_identifier: resource_identifier,
@@ -41,11 +42,11 @@ module Keycardai
           multi_resource: multi_resource,
           allow_any_audience: allow_any_audience,
           audiences: audiences,
-          require_issuer_for_zones: true,
-          base_issuer: zone_url,
+          require_issuer_for_zones: true, base_issuer: zone_url,
           component: "Keycardai::MCP::AuthProvider"
         )
         @zone_url = zone_url
+        @algorithms = algorithms
         @credential = credential || (client_id ? Keycardai::OAuth::ClientSecret.new(client_id, client_secret) : nil)
         @http_client = http_client
         @timeout = timeout
@@ -87,7 +88,8 @@ module Keycardai
             issuer: @zone_url,
             issuers: @resource_binding.zone_mode? ? nil : issuers,
             resource_binding: @resource_binding,
-            http_client: @http_client
+            http_client: @http_client,
+            **(@algorithms.nil? ? {} : { algorithms: @algorithms })
           )
         end
       end

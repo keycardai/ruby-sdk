@@ -33,6 +33,7 @@ module Keycardai
       # @param multi_resource [Boolean] explicit multi-resource or shared-discovery opt-in
       # @param allow_any_audience [Boolean] explicit opt-out from audience validation
       # @param audiences [String, Array<String>, nil] accepted audiences in multi_resource or legacy mode
+      # @param algorithms [Array<String>, nil] accepted JWT signing algorithms for a constructed verifier
       # @param zone_resolver [#call, nil] request-only zone selector `(env) -> zone_id` for per-zone mode
       # @param http_client [#get, nil] transport for a constructed verifier; introspection also requires #post_form
       # @param introspect [Boolean] check token status after local verification and scope checks
@@ -42,14 +43,14 @@ module Keycardai
       # @raise [Keycardai::OAuth::ConfigurationError] invalid mode, missing verifier, or verifier mismatch
       def initialize(app, verifier: nil, zone_url: nil, issuer: nil, required_scopes: nil,
                      resource_identifier: nil, resource_identifiers_by_zone: nil,
-                     multi_resource: false, allow_any_audience: false, audiences: nil,
+                     multi_resource: false, allow_any_audience: false, audiences: nil, algorithms: nil,
                      zone_resolver: nil, http_client: nil, introspect: false, credential: nil, timeout: nil,
                      discovery_ttl: IntrospectionMetadata::DEFAULT_TTL)
         @app = app
         @required_scopes = Array(required_scopes)
         @zone_resolver = zone_resolver
         @verifier, @resource_binding = resolve_verifier_and_binding(
-          verifier: verifier, base_issuer: issuer || zone_url, http_client: http_client,
+          verifier: verifier, base_issuer: issuer || zone_url, http_client: http_client, algorithms: algorithms,
           mode_options: {
             resource_identifier: resource_identifier, resource_identifiers_by_zone: resource_identifiers_by_zone,
             multi_resource: multi_resource, allow_any_audience: allow_any_audience, audiences: audiences
@@ -161,9 +162,12 @@ module Keycardai
         [nil, e.message]
       end
 
-      def resolve_verifier_and_binding(verifier:, base_issuer:, http_client:, mode_options:)
+      def resolve_verifier_and_binding(verifier:, base_issuer:, http_client:, algorithms:, mode_options:)
+        return build_verifier(base_issuer, http_client, algorithms, mode_options) if verifier.nil?
+
+        raise Keycardai::OAuth::ConfigurationError, "set algorithms on the supplied verifier" unless algorithms.nil?
+
         has_mode_opts = mode_options.values.any? { |v| v && v != false }
-        return build_verifier(base_issuer, http_client, mode_options) if verifier.nil?
         return [verifier, verifier_binding(verifier)] unless has_mode_opts
 
         local = Keycardai::OAuth::ResourceBinding.resolve(
@@ -175,17 +179,16 @@ module Keycardai
         [verifier, local]
       end
 
-      def build_verifier(base_issuer, http_client, mode_options)
-        if base_issuer.nil? || base_issuer.empty?
-          raise Keycardai::OAuth::ConfigurationError, "RequireBearerAuth requires a verifier"
-        end
+      def build_verifier(base_issuer, http_client, algorithms, mode_options)
+        raise Keycardai::OAuth::ConfigurationError, "RequireBearerAuth requires a verifier" if base_issuer.to_s.empty?
 
         binding = Keycardai::OAuth::ResourceBinding.resolve(
           **mode_options, component: "Keycardai::MCP::RequireBearerAuth"
         )
-        client = http_client || Keycardai::OAuth::HTTP::NetHTTPClient.new
         verifier = Keycardai::OAuth::TokenVerifier.new(
-          issuer: base_issuer, resource_binding: binding, http_client: client
+          issuer: base_issuer, resource_binding: binding,
+          http_client: http_client || Keycardai::OAuth::HTTP::NetHTTPClient.new,
+          **(algorithms.nil? ? {} : { algorithms: algorithms })
         )
         [verifier, binding]
       end
