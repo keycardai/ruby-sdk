@@ -9,10 +9,10 @@ run the hermetic checks and where to find current live coverage.
 | | |
 | --- | --- |
 | Gems | `keycardai-oauth`, `keycardai-mcp`, `keycardai-a2a` |
-| Capability specs covered | 24 of 27, 2 excluded on purpose, with `delegated-access/as-itself` not covered |
+| Capability specs covered | 25 of 28, 2 excluded on purpose, with `delegated-access/as-itself` not covered |
 | Partial coverage | `authorization-code-pkce` rows 8 to 11, 19, and 22 (the stateless web-app begin/complete pair) are unshipped; Ruby covers the flow's building blocks, refresh and the code exchange with a credential, and the loopback `authenticate` |
-| RSpec examples | 906 across the three gems, including 28 for credential discovery and 87 for the local agent token source |
-| Historical live-zone integration rows | 13 passed against a real zone; 2 credential discovery and 7 token introspection rows were not run |
+| RSpec examples | 1087 across the three gems, including 28 for credential discovery and 87 for the local agent token source |
+| Historical live-zone integration rows | 13 passed against a real zone; 2 credential discovery, 7 token introspection and 1 access-context rows were not run |
 | A2A delegation checks | 11 of 11 hermetic, plus a historical live run |
 | MCP server end-to-end checks | 8 of 8 hermetic, against the official `mcp` gem |
 | Ruby versions | 3.2, 3.4, 4.0 in CI |
@@ -36,8 +36,9 @@ which are labelled without a row number.
 | `oauth-client/token-revocation` | `token_revocation_spec.rb` | 15 |
 | `oauth-client/token-introspection` | `token_introspection_spec.rb` | 19 (v1 rows 1-15; live integration rows not run) |
 | `oauth-client/userinfo` | `userinfo_spec.rb` | 8 |
-| `oauth-client/client-credentials` | `client_credentials_spec.rb` | 28 |
-| `oauth-client/token-exchange` | `token_exchange_spec.rb` | 11 |
+| `oauth-client/client-credentials` | `client_credentials_spec.rb` | 31 |
+| `oauth-client/token-exchange` | `token_exchange_spec.rb` | 47 |
+| `oauth-client/credential-placement` | `credential_placement_spec.rb` | 61 (unit rows 1 to 49; integration rows need a zone that returns the `Keycard-` types) |
 | `oauth-client/dynamic-client-registration` | `dynamic_client_registration_spec.rb` | 5 |
 | `oauth-client/authorization-code-pkce` | `authorization_code_pkce_spec.rb` + `authenticate_flow_spec.rb` | 23 |
 | `oauth-client/device-authorization` | `device_authorization_spec.rb` | 129 |
@@ -45,7 +46,7 @@ which are labelled without a row number.
 | `application-credentials/web-identity` | `web_identity_spec.rb` | 8 |
 | `application-credentials/workload-identity` | `workload_identity_spec.rb` | 10 |
 | `application-credentials/credential-discovery` | `credential_discovery_spec.rb` | 28 (24 unit rows) |
-| `delegated-access/access-context` | `access_context_spec.rb` | 19 |
+| `delegated-access/access-context` | `access_context_spec.rb` | 96 (unit rows 1 to 52; integration row 1a needs a zone that returns the `Keycard-` types) |
 | `delegated-access/impersonation` | `impersonation_spec.rb` | 5 |
 | `delegated-access/local-agent-token-source` | `local_agent_token_source_spec.rb` | 87 (unit rows 19 to 23 cover an SDK-side cache, which Ruby does not keep; integration rows run against a fake agent) |
 | `multi-zone-and-ops/multi-zone-support` | `multi_zone_support_spec.rb` | 6 |
@@ -86,6 +87,7 @@ Template Eval.
 | bearer-token-verification-middleware | 1: a real token through the Rack middleware | pass |
 | access-context | 1: multi-resource grant populates an AccessContext | pass |
 | access-context | 2: one failing resource yields `partial_error` | pass |
+| access-context | 1a: two resources with different token types, each sent through `http_client` | not run |
 | credential-discovery | 1: discover a client secret and exchange a token against a live zone | not run |
 | credential-discovery | 2: discover a projected token and exchange using the same application | not run |
 | token-introspection | 1-7: token status, caller visibility, revoked or expired tokens and sessions, and client authentication | not run |

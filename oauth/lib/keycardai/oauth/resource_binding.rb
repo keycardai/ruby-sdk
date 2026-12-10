@@ -56,8 +56,8 @@ module Keycardai
 
       # The scheme, host and port of +uri+, with a default port left out. The
       # host keeps the case URI gives it, because #origin and #metadata_url
-      # are emitted in metadata and challenges as written; a caller that
-      # compares origins downcases both, as ResourceTransport does.
+      # are emitted in metadata and challenges as written. Compare origins
+      # with Origin.of, which downcases the scheme and host.
       #
       # @api private
       def self.format_origin(uri)

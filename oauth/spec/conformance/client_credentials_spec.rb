@@ -183,6 +183,25 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
     )
   end
 
+  api_key_method = { "in" => "header", "name" => "X-API-Key" }
+  password_method = { "username" => { "in" => "header", "name" => "X-User" },
+                      "password" => { "in" => "header", "name" => "X-Secret" } }
+  [
+    ["5a: keeps a Keycard-API-Key response's method", { "token_type" => "Keycard-API-Key", "method" => api_key_method },
+     { token_type: "Keycard-API-Key", method: api_key_method }],
+    ["5b: keeps a Keycard-Password response's username and method",
+     { "token_type" => "Keycard-Password", "username" => "svc-user", "method" => password_method },
+     { token_type: "Keycard-Password", username: "svc-user", method: password_method }],
+    ["5c: keeps a Basic response's user_id", { "token_type" => "Basic", "user_id" => "svc" },
+     { token_type: "Basic", user_id: "svc" }]
+  ].each do |name, members, expected|
+    it name do
+      response = client(token_http({ "access_token" => "at_workload" }.merge(members))).request_token
+
+      expect(response).to have_attributes(expected)
+    end
+  end
+
   it "6: surfaces an OAuth error response as a typed error with its fields" do
     http = token_http({ "error" => "invalid_client", "error_description" => "bad secret" }, status: 401)
 
