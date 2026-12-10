@@ -19,20 +19,30 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     described_class.new(probe, verifier: verifier, **options)
   end
 
-  it "uses a scope gate's verify_token when upstream authentication selected a zone" do
-    resource = "https://tool.example.com"
-    upstream = Keycardai::OAuth::TokenVerifier.new(
-      issuer: base_issuer, resource_identifiers_by_zone: { "a" => resource }, http_client: zone_http
-    )
-    token = token_with_audience(resource, issuer: zone_a_issuer, key: zone_a_key, kid: "kid-a")
-    local = FakeVerifier.new(token => access_token(token: token, scope: "mcp:admin", aud: resource))
-    route = described_class.new(probe, verifier: local, required_scopes: ["mcp:admin"])
-    outer = described_class.new(route, verifier: upstream, zone_resolver: ->(_env) { "a" })
+  [true, false].each do |matching_issuer|
+    it "#{matching_issuer ? "accepts" : "rejects"} the scope gate's verify_token result for the upstream zone" do
+      resource = "https://tool.example.com"
+      upstream = Keycardai::OAuth::TokenVerifier.new(
+        issuer: base_issuer, resource_identifiers_by_zone: { "a" => resource }, http_client: zone_http
+      )
+      token = token_with_audience(resource, issuer: zone_a_issuer, key: zone_a_key, kid: "kid-a")
+      local_issuer = matching_issuer ? zone_a_issuer : zone_b_issuer
+      auth = access_token(token: token, scope: "mcp:admin", aud: resource)
+      auth = Keycardai::OAuth::AccessToken.new(token: token, claims: auth.claims.merge("iss" => local_issuer))
+      local = FakeVerifier.new(token => auth)
+      route = described_class.new(probe, verifier: local, required_scopes: ["mcp:admin"])
+      outer = described_class.new(route, verifier: upstream, zone_resolver: ->(_env) { "a" })
 
-    env = bearer_env(token)
-    expect(outer.call(env).first).to eq(200)
-    expect(env[Keycardai::MCP::ENV_ZONE_ID]).to eq("a")
-    expect(env[Keycardai::MCP::ENV_AUTH_INFO].scopes).to eq(["mcp:admin"])
+      env = bearer_env(token)
+      status, headers, = outer.call(env)
+      expect(status).to eq(matching_issuer ? 200 : 401)
+      expect(env[Keycardai::MCP::ENV_ZONE_ID]).to eq("a")
+      if matching_issuer
+        expect(env[Keycardai::MCP::ENV_AUTH_INFO]).to eq(auth)
+      else
+        expect(headers["www-authenticate"]).to include('error="invalid_token"')
+      end
+    end
   end
 
   it "verifies the request bearer when upstream authentication has no raw JWT" do

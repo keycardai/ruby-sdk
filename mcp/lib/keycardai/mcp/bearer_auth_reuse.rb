@@ -38,6 +38,17 @@ module Keycardai
         verified_auth.equal?(auth) && verifier.equal?(@verifier)
       end
 
+      def verify_for_zone(token, zone_id, env)
+        return [@verifier.verify_token_for_zone(token, zone_id), nil] if @verifier.respond_to?(:verify_token_for_zone)
+
+        token_info = @verifier.verify_token(token)
+        if token_info.respond_to?(:issuer) && RackSupport.verified_issuer_for_zone?(env, zone_id, token_info.issuer)
+          return [token_info, nil]
+        end
+
+        [nil, "token issuer does not match the selected zone"]
+      end
+
       def allowed_algorithm?(auth)
         return false unless auth.respond_to?(:token) && auth.token.is_a?(String)
 
