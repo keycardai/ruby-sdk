@@ -15,6 +15,15 @@ the loopback flow (RFC 8252), JWT signing and verification with a caching JWKS
 keyring, the three application credentials (ClientSecret with multi-zone,
 WebIdentity, WorkloadIdentity with pluggable token sources), and AccessContext.
 
+## 0.21.0-keycardai-oauth (2026-12-10)
+
+### BREAKING CHANGE
+
+- feat(keycardai-oauth)!: send Keycard-API-Key and Keycard-Password credentials (ECO-543) (#150)
+
+  TokenResponse.from_wire raises ProtocolError
+  invalid_response for a token_type that is not a string.
+
 ## 0.20.0-keycardai-oauth (2026-12-08)
 
 ### BREAKING CHANGE
