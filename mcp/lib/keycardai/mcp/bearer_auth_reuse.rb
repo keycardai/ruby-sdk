@@ -42,6 +42,8 @@ module Keycardai
         return [@verifier.verify_token_for_zone(token, zone_id), nil] if @verifier.respond_to?(:verify_token_for_zone)
 
         token_info = @verifier.verify_token(token)
+        return [token_info, nil] if @resource_binding&.per_zone?
+
         if token_info.respond_to?(:issuer) && RackSupport.verified_issuer_for_zone?(env, zone_id, token_info.issuer)
           return [token_info, nil]
         end

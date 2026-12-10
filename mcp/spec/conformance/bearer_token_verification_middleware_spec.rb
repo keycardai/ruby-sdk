@@ -539,6 +539,19 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       described_class.new(probe, verifier: verifier, zone_resolver: resolver, **options)
     end
 
+    it "accepts a standalone per-zone request verified by a verify_token-only verifier" do
+      token = "at_valid"
+      auth = access_token(token: token, aud: zone_map.fetch("a"))
+      local = FakeVerifier.new(token => auth)
+      gate = described_class.new(
+        probe, verifier: local, resource_identifiers_by_zone: zone_map, zone_resolver: path_zone_resolver
+      )
+      env = rack_env(path: "/a/mcp", headers: { "Authorization" => "Bearer #{token}" })
+
+      expect(gate.call(env).first).to eq(200)
+      expect(env[Keycardai::MCP::ENV_AUTH_INFO]).to eq(auth)
+    end
+
     it "16: resolves zone without a token for anonymous challenge and verifies zone token without warning" do
       gated = nil
       expect { gated = per_zone_middleware }.not_to output.to_stderr
