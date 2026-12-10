@@ -432,6 +432,24 @@ RSpec.describe Keycardai::OAuth::AccessContext do
           expect(failing.sent.map(&:url)).to eq(["#{api}/mcp?api_key=#{key}"])
         end
       end
+
+      # The caller's own cancellation reaches the caller as the same object.
+      # The async gem is not a dependency, so the spec stubs its class.
+      {
+        "Async::TimeoutError, which the async gem raises when with_timeout expires" =>
+          -> { stub_const("Async::TimeoutError", Class.new(StandardError)) },
+        "an Exception that is not a StandardError, such as Timeout::ExitException" =>
+          -> { Class.new(Exception) } # rubocop:disable Lint/InheritException
+      }.each do |name, error_class|
+        it "raises #{name} from the base unchanged" do
+          raised = instance_exec(&error_class).new("execution expired")
+          failing = RecordingHTTPClient.new { raise raised }
+
+          expect { http({ api => api_key_token(query_key, key: key) }, base: failing).get("#{api}/mcp") }
+            .to(raise_error { |error| expect(error).to equal(raised) })
+          expect(failing.sent.map(&:url)).to eq(["#{api}/mcp?api_key=#{key}"])
+        end
+      end
     end
 
     %w[https://other.example/mcp http://api.example/mcp https://api.example:8443/mcp].each do |hop|

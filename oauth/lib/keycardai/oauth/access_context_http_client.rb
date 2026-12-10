@@ -177,12 +177,18 @@ module Keycardai
       # a retryable NetworkError. Any other error becomes a ConfigurationError,
       # which is not retryable. ResponseBodyTooLargeError is the SDK's own
       # error and is raised unchanged.
+      #
+      # The caller's own cancellation is raised unchanged. The async gem
+      # raises Async::TimeoutError, a StandardError, when the caller's
+      # +with_timeout+ expires. The gem is not a dependency, so the check
+      # looks for the class only when it is loaded. An Exception that is not a
+      # StandardError, such as Timeout::ExitException, is never rescued.
       def deliver(hop, chain, timeout)
         @base.request(hop.verb, hop.uri.to_s, headers: hop.headers, body: hop.body, timeout: timeout)
       rescue ResponseBodyTooLargeError
         raise
       rescue StandardError => e
-        raise unless chain.credentialed
+        raise if !chain.credentialed || (defined?(::Async::TimeoutError) && e.is_a?(::Async::TimeoutError))
 
         root = e
         root = root.cause while root.cause
