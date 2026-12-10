@@ -2,18 +2,91 @@
 
 require "jwt"
 require "openssl"
+require_relative "../../../oauth/spec/support/ml_dsa_vectors"
 
 # Conformance suite for keycard-sdk-spec
 # specs/server-bearer-auth/bearer-token-verification-middleware.md
-# (spec-version 8). Each numbered example maps to a Unit Tests row;
+# (spec-version 9). Each numbered example maps to a Unit Tests row;
 # rows exercising construction, resource binding, and audience verification use
 # a real TokenVerifier over in-memory zones.
 RSpec.describe Keycardai::MCP::RequireBearerAuth do
+  include MLDSAVectors
+
   let(:probe) { ProbeApp.new }
   let(:verifier) { FakeVerifier.new("at_valid" => access_token) }
 
   def middleware(**options)
     described_class.new(probe, verifier: verifier, **options)
+  end
+
+  it "verifies the request bearer when upstream authentication has no raw JWT" do
+    resource = "https://tool.example.com"
+    token = zone_token
+    env = bearer_env(token)
+    env[Keycardai::MCP::ENV_RESOURCE_BINDING] = Keycardai::OAuth::ResourceBinding.resolve(resource_identifier: resource)
+    env[Keycardai::MCP::ENV_AUTH_INFO] = Struct.new(:audiences, :scopes).new([resource], [])
+    route = described_class.new(
+      probe, zone_url: zone_issuer, resource_identifier: resource, http_client: zone_http, required_scopes: "mcp:tools"
+    )
+
+    expect(route.call(env).first).to eq(200)
+    expect(env[Keycardai::MCP::ENV_AUTH_INFO].token).to eq(token)
+  end
+
+  it "does not reuse upstream RS256 auth with an ES256-only provider verifier" do
+    resource = "https://tool.example.com"
+    options = { zone_url: zone_issuer, resource_identifier: resource, http_client: zone_http }
+    provider = Keycardai::MCP::AuthProvider.new(**options, algorithms: ["ES256"])
+    inner = described_class.new(probe, verifier: provider.token_verifier)
+    outer = described_class.new(inner, **options)
+    token = zone_token
+    env = bearer_env(token)
+
+    status, headers, = outer.call(env)
+    expect(env[Keycardai::MCP::ENV_AUTH_INFO].token).to eq(token)
+    expect(status).to eq(401)
+    expect(headers["www-authenticate"]).to include('error="invalid_token"')
+    expect(probe.ran?).to be(false)
+  end
+
+  it "does not reuse upstream RS256 auth with a supplied ES256-only TokenVerifier" do
+    resource = "https://tool.example.com"
+    local = real_verifier(resource_identifier: resource, algorithms: ["ES256"])
+    inner = described_class.new(probe, verifier: local)
+    outer = described_class.new(inner, zone_url: zone_issuer, resource_identifier: resource, http_client: zone_http)
+    token = zone_token
+    env = bearer_env(token)
+
+    status, headers, = outer.call(env)
+    expect(env[Keycardai::MCP::ENV_AUTH_INFO].token).to eq(token)
+    expect(status).to eq(401)
+    expect(headers["www-authenticate"]).to include('error="invalid_token"')
+    expect(probe.ran?).to be(false)
+  end
+
+  [["RS256"], ["ML-DSA-65"], nil].each do |algorithms|
+    it "checks inherited RS256 auth against the scope gate allowlist #{algorithms.inspect}" do
+      resource = "https://tool.example.com"
+      upstream = Keycardai::OAuth::TokenVerifier.new(
+        issuer: base_issuer, resource_identifiers_by_zone: { "a" => resource }, http_client: zone_http
+      )
+      token = token_with_audience(resource, issuer: zone_a_issuer, key: zone_a_key, kid: "kid-a")
+      local = algorithms ? double("verifier", algorithms: algorithms) : FakeVerifier.new
+      expect(local).not_to receive(:verify_token)
+      route = described_class.new(probe, verifier: local, required_scopes: ["mcp:tools"])
+      outer = described_class.new(route, verifier: upstream, zone_resolver: ->(_env) { "a" })
+      env = bearer_env(token)
+
+      status, headers, = outer.call(env)
+      expect(env[Keycardai::MCP::ENV_ZONE_ID]).to eq("a")
+      if algorithms == ["ML-DSA-65"]
+        expect(status).to eq(401)
+        expect(headers["www-authenticate"]).to include('error="invalid_token"')
+      else
+        expect(status).to eq(200)
+        expect(env[Keycardai::MCP::ENV_AUTH_INFO].token).to eq(token)
+      end
+    end
   end
 
   # Zones with RSA keys served through an in-memory transport.
@@ -64,6 +137,68 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
 
   def real_verifier(issuers: zone_issuer, **options)
     Keycardai::OAuth::TokenVerifier.new(issuers: issuers, http_client: zone_http, **options)
+  end
+
+  context "with the shared ML-DSA-65 vector" do
+    let(:issuer) { MLDSAVectors::DATA.fetch("trusted_issuer") }
+    let(:audience) { MLDSAVectors::DATA.fetch("audience") }
+    let(:transport) do
+      FakeHTTPClient.new do |url, _params|
+        case url
+        when "#{issuer}/.well-known/oauth-authorization-server"
+          http_json({ "issuer" => issuer, "jwks_uri" => "#{issuer}/jwks" })
+        when "#{issuer}/jwks"
+          http_json({ "keys" => [ml_dsa_jwk("ML-DSA-65")] })
+        else
+          http_json({}, status: 404)
+        end
+      end
+    end
+
+    it "does not reuse ML-DSA authentication in a stacked gate restricted to RS256" do
+      require_ml_dsa("ML-DSA-65")
+      allow(Time).to receive(:now).and_return(ml_dsa_now)
+      options = { zone_url: issuer, resource_identifier: audience, http_client: transport }
+      inner = described_class.new(probe, **options)
+      outer = described_class.new(inner, algorithms: ["ML-DSA-65"], **options)
+      token = ml_dsa_token("ML-DSA-65")
+      uri = URI(audience)
+      env = rack_env(path: uri.path.empty? ? "/" : uri.path, host: uri.host,
+                     headers: { "Authorization" => "Bearer #{token}" })
+
+      status, headers, = outer.call(env)
+
+      expect(env[Keycardai::MCP::ENV_AUTH_INFO].token).to eq(token)
+      expect(status).to eq(401)
+      expect(headers["www-authenticate"]).to include('error="invalid_token"')
+      expect(probe.ran?).to be(false)
+    end
+
+    [true, false].each do |opt_in|
+      it "26: #{opt_in ? "accepts with" : "rejects without"} the allowlist in both construction paths" do
+        require_ml_dsa("ML-DSA-65") if opt_in
+        allow(Time).to receive(:now).and_return(ml_dsa_now)
+        options = { zone_url: issuer, resource_identifier: audience, http_client: transport }
+        options[:algorithms] = ["ML-DSA-65"] if opt_in
+        provider = Keycardai::MCP::AuthProvider.new(**options)
+        standalone = described_class.new(probe, **options)
+        supplied = described_class.new(probe, verifier: provider.token_verifier)
+        [standalone, supplied].each do |gate|
+          uri = URI(audience)
+          env = rack_env(path: uri.path.empty? ? "/" : uri.path, host: uri.host,
+                         headers: { "Authorization" => "Bearer #{ml_dsa_token("ML-DSA-65")}" })
+          status, headers, = gate.call(env)
+          expect(status).to eq(opt_in ? 200 : 401)
+          expect(headers["www-authenticate"]).to include('error="invalid_token"') unless opt_in
+        end
+        expect(probe.ran?).to eq(opt_in)
+      end
+    end
+  end
+
+  it "27: rejects a supplied verifier together with an allowlist at construction" do
+    expect { middleware(algorithms: []) }
+      .to raise_error(Keycardai::OAuth::ConfigurationError, /supplied verifier/)
   end
 
   it "1: a missing Authorization header yields 401 with a resource_metadata challenge" do
@@ -432,6 +567,29 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
         http_client: zone_http
       )
       described_class.new(probe, verifier: verifier, zone_resolver: resolver, **options)
+    end
+
+    it "rejects upstream zone A auth when a stacked gate selects zone B for the same audience" do
+      resource = zone_map.fetch("a")
+      zones = { "a" => resource, "b" => resource }
+      token = token_with_audience(resource, issuer: zone_a_issuer, key: zone_a_key, kid: "kid-a")
+      upstream = Keycardai::OAuth::TokenVerifier.new(
+        issuer: base_issuer, resource_identifiers_by_zone: zones, http_client: zone_http
+      )
+      local = FakeVerifier.new
+      expect(local).not_to receive(:verify_token)
+      select_b = ->(_env) { "b" }
+      inner = described_class.new(
+        probe, verifier: local, resource_identifiers_by_zone: zones, zone_resolver: select_b
+      )
+      outer = described_class.new(inner, verifier: upstream, zone_resolver: ->(_env) { "a" })
+      env = bearer_env(token)
+
+      status, headers, = outer.call(env)
+      expect(env[Keycardai::MCP::ENV_ZONE_ID]).to eq("a")
+      expect(status).to eq(401)
+      expect(headers["www-authenticate"]).to include('error="invalid_token"')
+      expect(probe.ran?).to be(false)
     end
 
     it "16: resolves zone without a token for anonymous challenge and verifies zone token without warning" do
