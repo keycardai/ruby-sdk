@@ -14,6 +14,9 @@ protected-resource with path insertion, an RFC 8414 authorization-server proxy,
 and JWKS), and an AuthProvider whose `grant` middleware exchanges the caller's
 token per resource into an AccessContext. Wraps no MCP SDK.
 
+## 0.4.0-keycardai-mcp (2026-12-10)
+- feat(keycardai-mcp): configure bearer signature algorithms (#155)
+
 ## 0.3.0-keycardai-mcp (2026-11-26)
 
 
