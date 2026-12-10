@@ -52,6 +52,10 @@ Conventional commits. Squash merges, so the PR title carries the scope. Details 
 - Never hand-edit `version.rb`, `.cz.toml` versions, tags or `CHANGELOG.md`. CI checks drift between `.cz.toml` and `version.rb`.
 - Keep versions plain semver; RubyGems prerelease syntax (`0.1.0.pre`) makes commitizen silently drift.
 
+## Pull requests
+
+- Fill in the Docs impact line from `.github/pull_request_template.md`: `none` only when nothing an SDK user can see changed, otherwise a keycardai/docs PR or a Linear issue for the docs work. PRs opened through the API or `gh pr create --body` don't get the template, so copy the section into the body.
+
 ## Spec first
 
 - Behavior changes start as a PR in keycardai/keycard-sdk-spec (`specs/<area>/<name>.md`, with a Unit Tests table of rows and a Divergences section). Implement against the merged spec's rows.
