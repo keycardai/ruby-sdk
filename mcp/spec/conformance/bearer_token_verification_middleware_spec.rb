@@ -61,6 +61,31 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(env[Keycardai::MCP::ENV_AUTH_INFO].token).to eq(token)
   end
 
+  [true, false].each do |matching_issuer|
+    it "#{matching_issuer ? "accepts" : "rejects"} the verifier issuer when the scope gate inherits its zone" do
+      resource = "https://tool.example.com"
+      upstream = Keycardai::OAuth::TokenVerifier.new(
+        issuer: base_issuer, resource_identifiers_by_zone: { "a" => resource }, http_client: zone_http
+      )
+      token = token_with_audience(resource, issuer: zone_a_issuer, key: zone_a_key, kid: "kid-a")
+      local_issuer = matching_issuer ? zone_a_issuer : zone_b_issuer
+      auth = access_token(token: token, scope: "mcp:admin", aud: resource)
+      auth = Keycardai::OAuth::AccessToken.new(token: token, claims: auth.claims.merge("iss" => local_issuer))
+      route = described_class.new(probe, verifier: FakeVerifier.new(token => auth), required_scopes: ["mcp:admin"])
+      outer = described_class.new(route, verifier: upstream, zone_resolver: ->(_env) { "a" })
+      env = bearer_env(token)
+
+      status, headers, = outer.call(env)
+      expect(env[Keycardai::MCP::ENV_ZONE_ID]).to eq("a")
+      expect(status).to eq(matching_issuer ? 200 : 401)
+      if matching_issuer
+        expect(env[Keycardai::MCP::ENV_AUTH_INFO]).to eq(auth)
+      else
+        expect(headers["www-authenticate"]).to include('error="invalid_token"')
+      end
+    end
+  end
+
   # Zones with RSA keys served through an in-memory transport.
   let(:zone_issuer) { "https://acme.test" }
   let(:base_issuer) { "https://keycard.cloud" }

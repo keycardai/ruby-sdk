@@ -47,16 +47,24 @@ module Keycardai
         @resource_binding.zone_issuers(@zone_base_issuer) if per_zone
       end
 
-      def verify_for_zone(token, zone_id)
+      def verify_for_zone(token, zone_id, env)
         return [@verifier.verify_token_for_zone(token, zone_id), nil] if @verifier.respond_to?(:verify_token_for_zone)
 
+        expected_issuer = expected_zone_issuer(zone_id, env)
         token_info = @verifier.verify_token(token)
-        if @zone_base_issuer && token_info.respond_to?(:issuer) &&
-           token_info.issuer == Keycardai::OAuth::ResourceBinding.derive_zone_issuer(@zone_base_issuer, zone_id)
+        if expected_issuer && token_info.respond_to?(:issuer) && token_info.issuer == expected_issuer
           return [token_info, nil]
         end
 
         [nil, "token issuer does not match the selected zone"]
+      end
+
+      def expected_zone_issuer(zone_id, env)
+        return Keycardai::OAuth::ResourceBinding.derive_zone_issuer(@zone_base_issuer, zone_id) if @zone_base_issuer
+        return if @resource_binding&.per_zone? || env[ENV_ZONE_ID] != zone_id
+
+        auth = env[ENV_AUTH_INFO]
+        auth.issuer if auth.respond_to?(:issuer)
       end
 
       def allowed_algorithm?(auth)

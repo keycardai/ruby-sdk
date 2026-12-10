@@ -152,7 +152,7 @@ module Keycardai
           return @introspection.verify_inherited_zone(token, zone_id, env)
         end
 
-        return verify_for_zone(token, zone_id) if zone_id
+        return verify_for_zone(token, zone_id, env) if zone_id
 
         [@verifier.verify_token(token), nil]
       rescue *UNAVAILABLE_ERRORS
