@@ -49,6 +49,21 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(probe.ran?).to be(false)
   end
 
+  it "does not reuse upstream RS256 auth with a supplied ES256-only TokenVerifier" do
+    resource = "https://tool.example.com"
+    local = real_verifier(resource_identifier: resource, algorithms: ["ES256"])
+    inner = described_class.new(probe, verifier: local)
+    outer = described_class.new(inner, zone_url: zone_issuer, resource_identifier: resource, http_client: zone_http)
+    token = zone_token
+    env = bearer_env(token)
+
+    status, headers, = outer.call(env)
+    expect(env[Keycardai::MCP::ENV_AUTH_INFO].token).to eq(token)
+    expect(status).to eq(401)
+    expect(headers["www-authenticate"]).to include('error="invalid_token"')
+    expect(probe.ran?).to be(false)
+  end
+
   [["RS256"], ["ML-DSA-65"], nil].each do |algorithms|
     it "checks inherited RS256 auth against the scope gate allowlist #{algorithms.inspect}" do
       resource = "https://tool.example.com"

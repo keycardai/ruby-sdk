@@ -37,7 +37,8 @@ module Keycardai
 
       def effective_algorithms
         return @algorithms if @algorithms
-        return @verifier.algorithms if @verifier.respond_to?(:algorithms)
+        return Array(@verifier.algorithms) if @verifier.respond_to?(:algorithms)
+        return [] if @verifier.respond_to?(:verify_token_for_zone)
 
         Keycardai::OAuth::JWTAlgorithms::DEFAULT
       end
