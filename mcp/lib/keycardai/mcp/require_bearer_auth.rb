@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "bearer_introspection"
+require_relative "bearer_auth_reuse"
 
 module Keycardai
   module MCP
@@ -20,6 +21,8 @@ module Keycardai
     # required_scopes set; every configured scope must be present (all-of), a
     # missing one yielding 403 insufficient_scope.
     class RequireBearerAuth
+      include BearerAuthReuse
+
       # @return [Keycardai::OAuth::ResourceBinding, nil]
       attr_reader :resource_binding
 
@@ -67,8 +70,8 @@ module Keycardai
         upstream = env[ENV_RESOURCE_BINDING]
         binding = @resource_binding || upstream
         env[ENV_RESOURCE_BINDING] = binding if binding
-        if env[ENV_AUTH_INFO] && reuse_upstream_auth?(upstream)
-          return enforce_scopes(env, env[ENV_AUTH_INFO], binding, env[ENV_ZONE_ID])
+        if (auth = env[ENV_AUTH_INFO]) && reuse_upstream_auth?(upstream)
+          return reuse_or_verify(env, auth, binding, env[ENV_ZONE_ID])
         end
         return call_per_zone(env, binding) if binding&.per_zone?
 
@@ -85,12 +88,6 @@ module Keycardai
 
         env[ENV_ZONE_ID] = zone_id unless @introspection
         authenticate_request(env, binding, zone_id)
-      end
-
-      # The gate reuses upstream auth only for a compatible binding and when
-      # introspection does not need the issuer verified by this gate.
-      def reuse_upstream_auth?(upstream)
-        !@introspection && (@resource_binding.nil? || (upstream && @resource_binding.compatible_with?(upstream)))
       end
 
       def authenticate_request(env, binding, zone_id)
@@ -125,7 +122,7 @@ module Keycardai
                                                      description: failure, binding: binding, zone_id: zone_id)
         end
 
-        env[ENV_AUTH_INFO] = access_token unless @introspection
+        remember_verified_auth(env, access_token) unless @introspection
         enforce_scopes(env, access_token, binding, zone_id)
       end
 
@@ -182,13 +179,15 @@ module Keycardai
       def build_verifier(base_issuer, http_client, algorithms, mode_options)
         raise Keycardai::OAuth::ConfigurationError, "RequireBearerAuth requires a verifier" if base_issuer.to_s.empty?
 
+        algorithms = Keycardai::OAuth::JWTAlgorithms::DEFAULT if algorithms.nil?
+        @algorithms = Keycardai::OAuth::JWTAlgorithms.validate(algorithms)
         binding = Keycardai::OAuth::ResourceBinding.resolve(
           **mode_options, component: "Keycardai::MCP::RequireBearerAuth"
         )
         verifier = Keycardai::OAuth::TokenVerifier.new(
           issuer: base_issuer, resource_binding: binding,
           http_client: http_client || Keycardai::OAuth::HTTP::NetHTTPClient.new,
-          **(algorithms.nil? ? {} : { algorithms: algorithms })
+          algorithms: @algorithms
         )
         [verifier, binding]
       end

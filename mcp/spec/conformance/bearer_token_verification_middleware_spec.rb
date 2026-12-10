@@ -85,6 +85,25 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       end
     end
 
+    it "does not reuse ML-DSA authentication in a stacked gate restricted to RS256" do
+      require_ml_dsa("ML-DSA-65")
+      allow(Time).to receive(:now).and_return(ml_dsa_now)
+      options = { zone_url: issuer, resource_identifier: audience, http_client: transport }
+      inner = described_class.new(probe, **options)
+      outer = described_class.new(inner, algorithms: ["ML-DSA-65"], **options)
+      token = ml_dsa_token("ML-DSA-65")
+      uri = URI(audience)
+      env = rack_env(path: uri.path.empty? ? "/" : uri.path, host: uri.host,
+                     headers: { "Authorization" => "Bearer #{token}" })
+
+      status, headers, = outer.call(env)
+
+      expect(env[Keycardai::MCP::ENV_AUTH_INFO].token).to eq(token)
+      expect(status).to eq(401)
+      expect(headers["www-authenticate"]).to include('error="invalid_token"')
+      expect(probe.ran?).to be(false)
+    end
+
     [true, false].each do |opt_in|
       it "26: #{opt_in ? "accepts with" : "rejects without"} the allowlist in both construction paths" do
         require_ml_dsa("ML-DSA-65") if opt_in
