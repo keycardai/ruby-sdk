@@ -28,20 +28,9 @@ module Keycardai
           return enforce_scopes(env, auth, binding, zone_id)
         end
 
-        return reverify_upstream(env, binding, zone_id) unless @algorithms
-
-        reject_upstream(env, binding, zone_id)
-      end
-
-      def reverify_upstream(env, binding, zone_id)
         return call_per_zone(env, binding) if @resource_binding&.per_zone?
-        return authenticate_request(env, binding, zone_id) if !zone_id || @verifier.respond_to?(:verify_token_for_zone)
 
-        reject_upstream(env, binding, zone_id)
-      end
-
-      def reject_upstream(env, binding, zone_id)
-        RackSupport.challenge_response(env, status: 401, error: "invalid_token", binding: binding, zone_id: zone_id)
+        authenticate_request(env, binding, zone_id)
       end
 
       def same_verifier?(env, auth)

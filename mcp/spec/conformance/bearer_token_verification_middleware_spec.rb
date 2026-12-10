@@ -19,6 +19,36 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     described_class.new(probe, verifier: verifier, **options)
   end
 
+  it "uses a scope gate's verify_token when upstream authentication selected a zone" do
+    resource = "https://tool.example.com"
+    upstream = Keycardai::OAuth::TokenVerifier.new(
+      issuer: base_issuer, resource_identifiers_by_zone: { "a" => resource }, http_client: zone_http
+    )
+    token = token_with_audience(resource, issuer: zone_a_issuer, key: zone_a_key, kid: "kid-a")
+    local = FakeVerifier.new(token => access_token(token: token, scope: "mcp:admin", aud: resource))
+    route = described_class.new(probe, verifier: local, required_scopes: ["mcp:admin"])
+    outer = described_class.new(route, verifier: upstream, zone_resolver: ->(_env) { "a" })
+
+    env = bearer_env(token)
+    expect(outer.call(env).first).to eq(200)
+    expect(env[Keycardai::MCP::ENV_ZONE_ID]).to eq("a")
+    expect(env[Keycardai::MCP::ENV_AUTH_INFO].scopes).to eq(["mcp:admin"])
+  end
+
+  it "verifies the request bearer when upstream authentication has no raw JWT" do
+    resource = "https://tool.example.com"
+    token = zone_token
+    env = bearer_env(token)
+    env[Keycardai::MCP::ENV_RESOURCE_BINDING] = Keycardai::OAuth::ResourceBinding.resolve(resource_identifier: resource)
+    env[Keycardai::MCP::ENV_AUTH_INFO] = Struct.new(:audiences, :scopes).new([resource], [])
+    route = described_class.new(
+      probe, zone_url: zone_issuer, resource_identifier: resource, http_client: zone_http, required_scopes: "mcp:tools"
+    )
+
+    expect(route.call(env).first).to eq(200)
+    expect(env[Keycardai::MCP::ENV_AUTH_INFO].token).to eq(token)
+  end
+
   # Zones with RSA keys served through an in-memory transport.
   let(:zone_issuer) { "https://acme.test" }
   let(:base_issuer) { "https://keycard.cloud" }

@@ -151,7 +151,8 @@ module Keycardai
           return @introspection.verify_inherited_zone(token, zone_id, env)
         end
 
-        token_info = zone_id ? @verifier.verify_token_for_zone(token, zone_id) : @verifier.verify_token(token)
+        zoned = zone_id && @verifier.respond_to?(:verify_token_for_zone)
+        token_info = zoned ? @verifier.verify_token_for_zone(token, zone_id) : @verifier.verify_token(token)
         [token_info, nil]
       rescue *UNAVAILABLE_ERRORS
         [nil, :unavailable]
