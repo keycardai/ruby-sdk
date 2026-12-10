@@ -33,10 +33,10 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(env[Keycardai::MCP::ENV_AUTH_INFO].token).to eq(token)
   end
 
-  it "does not reuse upstream RS256 auth with an ML-DSA-only provider verifier" do
+  it "does not reuse upstream RS256 auth with an ES256-only provider verifier" do
     resource = "https://tool.example.com"
     options = { zone_url: zone_issuer, resource_identifier: resource, http_client: zone_http }
-    provider = Keycardai::MCP::AuthProvider.new(**options, algorithms: ["ML-DSA-65"])
+    provider = Keycardai::MCP::AuthProvider.new(**options, algorithms: ["ES256"])
     inner = described_class.new(probe, verifier: provider.token_verifier)
     outer = described_class.new(inner, **options)
     token = zone_token
