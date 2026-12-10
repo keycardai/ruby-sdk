@@ -46,7 +46,7 @@ module Keycardai
           component: "Keycardai::MCP::AuthProvider"
         )
         @zone_url = zone_url
-        @algorithms = algorithms
+        @algorithms = Keycardai::OAuth::JWTAlgorithms.validate(algorithms) unless algorithms.nil?
         @credential = credential || (client_id ? Keycardai::OAuth::ClientSecret.new(client_id, client_secret) : nil)
         @http_client = http_client
         @timeout = timeout
