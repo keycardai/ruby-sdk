@@ -91,7 +91,7 @@ RSpec.describe Keycardai::OAuth do
   end
 
   it "7: preserves OAuth error data and classifies status before the OAuth code" do
-    [[401, "invalid_client", false], [400, "invalid_grant", true], [400, "unsupported_token_type", true],
+    [[401, "invalid_client", false], [400, "invalid_grant", false], [400, "unsupported_token_type", true],
      [429, "invalid_client", true], [503, "invalid_client", true]].each do |status, code, retryable|
       client = FakeHTTPClient.new do |url|
         if url == discovery_url
@@ -151,9 +151,9 @@ RSpec.describe Keycardai::OAuth do
   end
 
   it "12: classifies invalid_grant and unsupported_token_type according to the base retry table" do
-    %w[invalid_grant unsupported_token_type].each do |code|
+    { "invalid_grant" => false, "unsupported_token_type" => true }.each do |code, retryable|
       expect { revoke(client: oauth_error_client(code)) }.to raise_error(described_class::OAuthError) do |error|
-        expect(error).to be_retryable
+        expect(error.retryable?).to eq(retryable)
       end
     end
   end

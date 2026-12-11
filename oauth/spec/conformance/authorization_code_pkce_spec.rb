@@ -179,6 +179,7 @@ RSpec.describe "Authorization code with PKCE" do
       .to raise_error(Keycardai::OAuth::OAuthError) { |e|
         expect(e.error).to eq("invalid_grant")
         expect(e.error_description).to eq("code already used")
+        expect(e).to have_attributes(status: 400, retryable?: false)
       }
   end
 
@@ -338,6 +339,7 @@ RSpec.describe "Authorization code with PKCE" do
 
     expect { refresh(http) }.to raise_error(Keycardai::OAuth::OAuthError) { |e|
       expect(e.error).to eq("invalid_grant")
+      expect(e).not_to be_retryable
     }
   end
 
