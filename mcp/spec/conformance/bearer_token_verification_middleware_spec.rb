@@ -879,12 +879,31 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(http.calls.map(&:verb)).to eq([:get])
     end
 
-    it "25: returns insufficient_scope without introspection when a required scope is missing" do
+    it "25: returns insufficient_scope after active introspection when a required scope is missing" do
       status, headers, = gate(required_scopes: ["mcp:admin"]).call(bearer_env(token))
 
       expect(status).to eq(403)
       expect(headers["www-authenticate"]).to include('error="insufficient_scope"')
-      expect(http.calls).to be_empty
+      expect(http.calls.map(&:verb)).to eq(%i[get post])
+      expect(probe.ran?).to be(false)
+    end
+
+    it "25a: returns invalid_token for an inactive token missing a required scope" do
+      http = introspection_http { http_json({ "active" => false }) }
+      status, headers, = gate(http_client: http, required_scopes: ["mcp:admin"]).call(bearer_env(token))
+
+      expect(status).to eq(401)
+      expect(headers["www-authenticate"]).to include('error="invalid_token"')
+      expect(http.calls.map(&:verb)).to eq(%i[get post])
+      expect(probe.ran?).to be(false)
+    end
+
+    it "25b: returns an unchallenged 503 when introspection fails for a token missing a required scope" do
+      http = introspection_http { http_json({}, status: 500) }
+      gated = gate(http_client: http, required_scopes: ["mcp:admin"])
+
+      expect { expect_unavailable(gated) }.to output(/introspection failed/).to_stderr
+      expect(http.calls.map(&:verb)).to eq(%i[get post])
       expect(probe.ran?).to be(false)
     end
 
