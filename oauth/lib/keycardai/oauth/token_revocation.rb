@@ -9,7 +9,7 @@ module Keycardai
     # HTTP 200 succeeds without a response body, including for unknown,
     # expired, invalid, or already revoked tokens.
     #
-    # @param issuer [String, nil] the zone issuer URL; HTTPS is required for discovery
+    # @param issuer [String, nil] the HTTPS zone issuer URL
     # @param metadata [AuthorizationServerMetadata, nil] pre-discovered metadata
     # @param token [String] the token to revoke
     # @param token_type_hint [String] the hint sent to the revocation endpoint
@@ -54,9 +54,9 @@ module Keycardai
 
     def self.resolve_revocation_metadata(issuer, metadata, http_client:, timeout:)
       issuer = revocation_issuer(issuer, metadata)
+      require_revocation_https(issuer, "issuer")
       return [metadata, issuer] if metadata
 
-      require_revocation_https(issuer, "issuer")
       discovered = fetch_authorization_server_metadata(issuer, http_client: http_client, timeout: timeout)
       [discovered, discovered.issuer]
     end

@@ -81,6 +81,14 @@ RSpec.describe Keycardai::OAuth do
     expect(revoke(client: non_json)).to be_nil
   end
 
+  it "5a: rejects HTTP 204" do
+    client = FakeHTTPClient.new { |url| url == discovery_url ? json_response(document) : response.with(status: 204) }
+
+    expect { revoke(client: client) }.to raise_error(described_class::HTTPError) do |error|
+      expect(error.status).to eq(204)
+    end
+  end
+
   it "6: requires the advertised revocation endpoint without falling back to a path" do
     client = FakeHTTPClient.new { json_response({ "issuer" => issuer }) }
 
@@ -197,7 +205,7 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "rejects insecure or malformed revocation endpoints without sending credentials" do
+  it "6b: rejects insecure or malformed revocation endpoints without sending credentials" do
     ["http://zone.test/revoke", "/revoke", "https://"].each do |url|
       metadata = described_class::AuthorizationServerMetadata.new(issuer: issuer, revocation_endpoint: url)
 
@@ -206,8 +214,13 @@ RSpec.describe Keycardai::OAuth do
     expect(http.requests).to be_empty
   end
 
-  it "rejects an HTTP issuer before fetching revocation metadata" do
+  it "6a: rejects an HTTP issuer before fetching revocation metadata or posting" do
+    metadata = described_class::AuthorizationServerMetadata.new(
+      issuer: "http://zone.test", revocation_endpoint: endpoint
+    )
+
     expect { revoke("http://zone.test") }.to raise_error(described_class::ConfigurationError)
+    expect { revoke(nil, metadata: metadata) }.to raise_error(described_class::ConfigurationError)
     expect(http.requests).to be_empty
   end
 

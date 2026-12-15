@@ -39,7 +39,7 @@ module Keycardai
       # @param algorithms [Array<String>, nil] accepted JWT signing algorithms for a constructed verifier
       # @param zone_resolver [#call, nil] request-only zone selector `(env) -> zone_id` for per-zone mode
       # @param http_client [#get, nil] transport for a constructed verifier; introspection also requires #post_form
-      # @param introspect [Boolean] check token status after local verification and scope checks
+      # @param introspect [Boolean] check token status after local verification and before scope checks
       # @param credential [#client_authentication, nil] credential of the Application that owns the Resource
       # @param timeout [Numeric, nil] introspection HTTP request timeout in seconds
       # @param discovery_ttl [Numeric] introspection metadata lifetime in seconds
@@ -127,15 +127,15 @@ module Keycardai
       end
 
       def enforce_scopes(env, access_token, binding, zone_id)
+        introspection_failure = @introspection&.authorize(env, access_token, binding, zone_id)
+        return introspection_failure if introspection_failure
+
         missing = @required_scopes - access_token.scopes
         unless missing.empty?
           return RackSupport.challenge_response(env, status: 403, error: "insufficient_scope",
                                                      description: "missing required scopes: #{missing.join(" ")}",
                                                      binding: binding, zone_id: zone_id)
         end
-
-        introspection_failure = @introspection&.authorize(env, access_token, binding, zone_id)
-        return introspection_failure if introspection_failure
 
         @app.call(env)
       end
