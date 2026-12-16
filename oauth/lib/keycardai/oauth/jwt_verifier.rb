@@ -46,6 +46,7 @@ module Keycardai
       # @return [Hash] the verified claims, string-keyed
       # @raise [InvalidTokenError] on any verification failure
       # @raise [JWKSError] when key resolution fails (see JWKSKeyring)
+      # @raise [ConfigurationError] the issuer or jwks_uri fails the transport policy
       def verify(token)
         header, claims, signature, signing_input = decode_parts(token)
         algorithm = check_algorithm(header)

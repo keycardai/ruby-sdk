@@ -126,6 +126,7 @@ module Keycardai
       # An explicit client_assertion authenticates the client on its own, so
       # the credential adds no Basic header and prepares no assertion.
       def post_exchange(subject_token, overrides, issuer, include_actor: true)
+        Origin.authorization_server_uri(issuer, "issuer")
         params = { "grant_type" => GrantType::TOKEN_EXCHANGE, "subject_token" => subject_token,
                    "subject_token_type" => TokenType::ACCESS_TOKEN }.merge(overrides)
         if overrides["client_assertion"]

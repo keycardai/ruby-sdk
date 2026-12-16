@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "uri"
-
 module Keycardai
   # Token revocation (RFC 7009).
   module OAuth
@@ -9,7 +7,7 @@ module Keycardai
     # HTTP 200 succeeds without a response body, including for unknown,
     # expired, invalid, or already revoked tokens.
     #
-    # @param issuer [String, nil] the HTTPS zone issuer URL
+    # @param issuer [String, nil] the zone issuer URL
     # @param metadata [AuthorizationServerMetadata, nil] pre-discovered metadata
     # @param token [String] the token to revoke
     # @param token_type_hint [String] the hint sent to the revocation endpoint
@@ -28,7 +26,8 @@ module Keycardai
 
       ClientAuth.validate(credential: credential, client_id: client_id, client_secret: client_secret)
       metadata, issuer = resolve_revocation_metadata(issuer, metadata, http_client: http_client, timeout: timeout)
-      endpoint = require_revocation_https(metadata.revocation_endpoint, "revocation_endpoint")
+      endpoint = metadata.revocation_endpoint
+      Origin.authorization_server_uri(endpoint, "revocation_endpoint")
       params = [["token", token], ["token_type_hint", token_type_hint]]
       params, headers = ClientAuth.apply(params, { "Accept" => "application/json" },
                                          issuer: issuer, endpoint: metadata.issuer, credential: credential,
@@ -54,22 +53,12 @@ module Keycardai
 
     def self.resolve_revocation_metadata(issuer, metadata, http_client:, timeout:)
       issuer = revocation_issuer(issuer, metadata)
-      require_revocation_https(issuer, "issuer")
+      Origin.authorization_server_uri(issuer, "issuer")
       return [metadata, issuer] if metadata
 
       discovered = fetch_authorization_server_metadata(issuer, http_client: http_client, timeout: timeout)
       [discovered, discovered.issuer]
     end
     private_class_method :resolve_revocation_metadata
-
-    def self.require_revocation_https(url, field)
-      uri = URI.parse(url) if url.is_a?(String)
-      return url if uri.is_a?(URI::HTTPS) && !uri.host.to_s.empty?
-
-      raise ConfigurationError, "#{field} must be an HTTPS URL"
-    rescue URI::InvalidURIError
-      raise ConfigurationError, "#{field} must be an HTTPS URL"
-    end
-    private_class_method :require_revocation_https
   end
 end

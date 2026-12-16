@@ -5,7 +5,7 @@ require "uri"
 
 module Keycardai
   module MCP
-    # Per-middleware discovery cache for verified HTTPS issuers.
+    # Per-middleware discovery cache for verified issuers.
     class IntrospectionMetadata
       DEFAULT_TTL = 3600
       Flight = Struct.new(:condition, :done, :metadata, :error)
@@ -26,7 +26,7 @@ module Keycardai
       end
 
       def fetch(issuer)
-        validate_https!(issuer, "issuer")
+        validate_transport!(issuer, "issuer")
         key = issuer.chomp("/")
         flight = @mutex.synchronize do
           entry = @entries[key]
@@ -52,7 +52,7 @@ module Keycardai
           discovered = Keycardai::OAuth.fetch_authorization_server_metadata(
             issuer, http_client: @http_client, timeout: @timeout
           )
-          validate_https!(discovered.introspection_endpoint, "introspection_endpoint")
+          validate_transport!(discovered.introspection_endpoint, "introspection_endpoint")
           discovered
         end
       ensure
@@ -70,12 +70,22 @@ module Keycardai
         end
       end
 
+      def validate_transport!(value, name)
+        oauth = Keycardai::OAuth
+        if oauth.const_defined?(:Origin, false)
+          origin = oauth.const_get(:Origin, false)
+          return origin.authorization_server_uri(value, name) if origin.respond_to?(:authorization_server_uri)
+        end
+
+        validate_https!(value, name)
+      end
+
       def validate_https!(value, name)
         uri = URI.parse(value) if value.is_a?(String)
         return if uri.is_a?(URI::HTTPS) && !uri.host.to_s.empty?
 
         raise Keycardai::OAuth::ConfigurationError, "#{name} must be an HTTPS URL"
-      rescue URI::InvalidURIError
+      rescue URI::Error
         raise Keycardai::OAuth::ConfigurationError, "#{name} must be an HTTPS URL"
       end
 

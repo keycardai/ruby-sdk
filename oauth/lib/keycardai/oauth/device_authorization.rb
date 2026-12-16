@@ -159,6 +159,7 @@ module Keycardai
         ClientAuth.validate(credential: credential, client_id: client_id)
         validate_options(timeout, clock, sleep, discovery_ttl)
         @issuer = resolve_issuer(issuer, metadata)
+        Origin.authorization_server_uri(@issuer, "issuer")
         @credential = credential
         @client_id = client_id
         @request = DeviceRequest.new(issuer: @issuer, credential: credential, client_id: client_id,
@@ -310,7 +311,7 @@ module Keycardai
         end
         raise ConfigurationError, "the metadata has no issuer" unless metadata.issuer.is_a?(String)
         return metadata.issuer if issuer.nil?
-        return issuer if issuer.chomp("/") == metadata.issuer.chomp("/")
+        return issuer if issuer.is_a?(String) && issuer.chomp("/") == metadata.issuer.chomp("/")
 
         raise ConfigurationError, "issuer #{issuer} does not match the metadata issuer #{metadata.issuer}"
       end
@@ -446,7 +447,7 @@ module Keycardai
 
     # The device grant's two endpoints, from pre-discovered metadata or from
     # discovery. Discovered metadata is cached for +ttl+ seconds when both
-    # endpoints are http or https URLs. Otherwise it is not cached, and the
+    # endpoints use HTTPS or loopback HTTP. Otherwise it is not cached, and the
     # next call fetches it again.
     class DeviceEndpoints
       ENDPOINTS = %i[device_authorization_endpoint token_endpoint].freeze
@@ -466,23 +467,13 @@ module Keycardai
 
       # The URL of one endpoint from the metadata.
       #
-      # @raise [ConfigurationError] the endpoint is missing or is not an http
-      #   or https URL
+      # @raise [ConfigurationError] the endpoint is missing or fails the transport policy
       def url(name)
         url = metadata.public_send(name)
         raise ConfigurationError, "metadata for #{@issuer} has no #{name}" if url.nil? || url == ""
-        return url if http_url?(url)
 
-        raise ConfigurationError, "#{name} #{url.inspect} is not an http or https URL"
-      end
-
-      def http_url?(url)
-        return false unless url.is_a?(String)
-
-        uri = URI.parse(url)
-        uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
-      rescue URI::InvalidURIError
-        false
+        Origin.authorization_server_uri(url, name)
+        url
       end
 
       private
@@ -496,7 +487,7 @@ module Keycardai
           fetched = @retry.fetch(@issuer) do
             OAuth.fetch_authorization_server_metadata(@issuer, http_client: @http_client, timeout: @timeout)
           end
-          if ENDPOINTS.all? { |name| http_url?(fetched.public_send(name)) }
+          if ENDPOINTS.all? { |name| Origin.secure_http_uri(fetched.public_send(name)) }
             @discovered = fetched
             @discovered_at = @clock.call
           end

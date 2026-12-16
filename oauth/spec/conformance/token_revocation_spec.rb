@@ -214,7 +214,7 @@ RSpec.describe Keycardai::OAuth do
     expect(http.requests).to be_empty
   end
 
-  it "6a: rejects an HTTP issuer before fetching revocation metadata or posting" do
+  it "6a: rejects a non-loopback HTTP issuer before fetching revocation metadata or posting" do
     metadata = described_class::AuthorizationServerMetadata.new(
       issuer: "http://zone.test", revocation_endpoint: endpoint
     )
@@ -222,6 +222,19 @@ RSpec.describe Keycardai::OAuth do
     expect { revoke("http://zone.test") }.to raise_error(described_class::ConfigurationError)
     expect { revoke(nil, metadata: metadata) }.to raise_error(described_class::ConfigurationError)
     expect(http.requests).to be_empty
+  end
+
+  %w[http://localhost http://127.0.0.1].each do |loopback_issuer|
+    context "with issuer #{loopback_issuer}" do
+      let(:issuer) { loopback_issuer }
+
+      it "6c: sends the revocation request to the advertised loopback endpoint" do
+        revoke
+
+        expect(http.requests).to eq([discovery_url, endpoint])
+        expect(http.calls.last.verb).to eq(:post)
+      end
+    end
   end
 
   def oauth_error_client(code)

@@ -38,6 +38,17 @@ module Keycardai
         url.scheme.downcase(:ascii) == "https" || loopback?(url.hostname)
       end
 
+      def secure_http_uri(url)
+        uri = URI.parse(url) if url.is_a?(String)
+        uri if uri.is_a?(URI::HTTP) && !uri.host.to_s.empty? && secure?(uri)
+      rescue URI::Error
+        nil
+      end
+
+      def authorization_server_uri(url, field)
+        secure_http_uri(url) || raise(ConfigurationError, "#{field} must be an HTTPS URL or a loopback HTTP URL")
+      end
+
       # Loopback hosts are localhost, 127.0.0.0/8 and ::1. +hostname+ is
       # URI#hostname, which has no brackets around an IPv6 literal.
       #

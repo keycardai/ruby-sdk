@@ -70,16 +70,10 @@ module Keycardai
       # RFC 8414: the well-known path segment is inserted between the host and
       # any issuer path component.
       def metadata_url(issuer)
-        raise ConfigurationError, "issuer must be a non-empty URL" if issuer.nil? || issuer.empty?
-
-        uri = URI(issuer)
-        raise ConfigurationError, "issuer must be an absolute http(s) URL" unless uri.is_a?(URI::HTTP)
-
+        uri = Origin.authorization_server_uri(issuer, "issuer")
         path = uri.path.chomp("/")
         uri.path = "/.well-known/oauth-authorization-server#{path}"
         uri.to_s
-      rescue URI::InvalidURIError
-        raise ConfigurationError, "issuer is not a valid URL"
       end
 
       def parse_metadata(issuer, body)

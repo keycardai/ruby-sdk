@@ -771,6 +771,19 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(probe.ran?).to be(false)
     end
 
+    context "with a loopback HTTP issuer" do
+      let(:zone_issuer) { "http://[::1]:3000" }
+
+      it "base 12b: discovers metadata and introspects on the loopback host" do
+        expect(gate.call(bearer_env(token)).first).to eq(200)
+        expect(http.calls.map(&:url)).to eq([
+                                              "#{zone_issuer}/.well-known/oauth-authorization-server",
+                                              "#{zone_issuer}/inspect-token"
+                                            ])
+        expect(http.calls.map(&:verb)).to eq(%i[get post])
+      end
+    end
+
     it "20: returns an unchallenged 503 for transport, HTTP, metadata, OAuth, and malformed-response failures" do
       clients = [
         introspection_http { raise Keycardai::OAuth::NetworkError, "connection refused" },
@@ -1097,6 +1110,23 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
   context "when authorization-server discovery fails at the transport (JWKSDiscoveryError wrapping NetworkError)" do
     let(:http) { failing_zone(raise_on: "oauth-authorization-server") }
     include_examples "temporarily unavailable"
+  end
+
+  it "answers 503 without a challenge when discovery advertises a non-loopback HTTP jwks_uri" do
+    discovery_url = "#{zone_issuer}/.well-known/oauth-authorization-server"
+    http = FakeHTTPClient.new do |url, _params|
+      raise "unexpected request: #{url}" unless url == discovery_url
+
+      http_json({ "issuer" => zone_issuer, "jwks_uri" => "http://acme.test/.well-known/jwks.json" })
+    end
+
+    status, headers, body = unavailable_middleware(http).call(bearer_env(zone_token))
+
+    expect(status).to eq(503)
+    expect(headers).not_to have_key("www-authenticate")
+    expect(JSON.parse(body.join)).to eq({ "error" => "temporarily_unavailable" })
+    expect(http.calls.map(&:url)).to eq([discovery_url])
+    expect(probe.ran?).to be(false)
   end
 
   it "a kid absent from a JWKS that loaded is an invalid token: 401 invalid_token with a challenge" do

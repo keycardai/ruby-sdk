@@ -59,6 +59,7 @@ module Keycardai
       # @param kid [String] the kid from the JWT header
       # @param alg [String] the alg from the JWT header
       # @return [OpenSSL::PKey::PKey] the verification key
+      # @raise [ConfigurationError] the issuer or jwks_uri fails the transport policy
       # @raise [JWKSDiscoveryError] discovery failed or metadata has no jwks_uri
       # @raise [JWKSUriValidationError] jwks_uri is cross-origin with the issuer
       # @raise [JWKSFetchError] the JWKS endpoint failed
@@ -175,13 +176,13 @@ module Keycardai
         metadata = OAuth.fetch_authorization_server_metadata(issuer, http_client: @http_client,
                                                                      timeout: @fetch_timeout)
         metadata.jwks_uri || raise(JWKSDiscoveryError, "metadata for #{issuer} has no jwks_uri")
-      rescue HTTPError, ProtocolError, NetworkError, ConfigurationError => e
+      rescue HTTPError, ProtocolError, NetworkError => e
         raise JWKSDiscoveryError, "discovery for #{issuer} failed: #{e.message}"
       end
 
       def assert_same_origin(issuer, jwks_uri)
         issuer_uri = URI(issuer)
-        keys_uri = URI(jwks_uri)
+        keys_uri = Origin.authorization_server_uri(jwks_uri, "jwks_uri")
         same = issuer_uri.scheme == keys_uri.scheme && issuer_uri.host == keys_uri.host &&
                issuer_uri.port == keys_uri.port
         return if same

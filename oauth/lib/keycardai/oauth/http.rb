@@ -318,7 +318,7 @@ module Keycardai
         private
 
         def perform(uri, request, timeout)
-          key = [uri.host, uri.port, uri.scheme, timeout.is_a?(RequestDeadline)]
+          key = [uri.hostname, uri.port, uri.scheme, timeout.is_a?(RequestDeadline)]
           http = checkout(key)
           configure_http(http, timeout, request)
           response, body, body_error = execute_request(http, request)

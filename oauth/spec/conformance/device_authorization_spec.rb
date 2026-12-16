@@ -310,16 +310,22 @@ RSpec.describe Keycardai::OAuth::DeviceAuthorizationClient do
       { row: "30", name: "an ftp device_authorization_endpoint",
         change: ->(m) { m.merge("device_authorization_endpoint" => "ftp://acme.test/device") },
         operation: :request,
-        message: 'device_authorization_endpoint "ftp://acme.test/device" is not an http or https URL' },
+        message: /device_authorization_endpoint must be an HTTPS URL or a loopback HTTP URL/ },
+      { row: "30", name: "a non-loopback HTTP device_authorization_endpoint",
+        change: ->(m) { m.merge("device_authorization_endpoint" => "http://acme.test/device") },
+        operation: :request, message: /device_authorization_endpoint must be an HTTPS URL or a loopback HTTP URL/ },
+      { row: "30", name: "a non-loopback HTTP token_endpoint",
+        change: ->(m) { m.merge("token_endpoint" => "http://acme.test/token") },
+        operation: :poll, message: /token_endpoint must be an HTTPS URL or a loopback HTTP URL/ },
       { row: "30", name: "a token_endpoint that is not a URL",
         change: ->(m) { m.merge("token_endpoint" => "not a url") },
-        operation: :poll, message: 'token_endpoint "not a url" is not an http or https URL' },
+        operation: :poll, message: /token_endpoint must be an HTTPS URL or a loopback HTTP URL/ },
       { row: "30", name: "a relative token_endpoint",
         change: ->(m) { m.merge("token_endpoint" => "/oauth/token") },
-        operation: :poll, message: 'token_endpoint "/oauth/token" is not an http or https URL' },
+        operation: :poll, message: /token_endpoint must be an HTTPS URL or a loopback HTTP URL/ },
       { row: "30", name: "a token_endpoint that is not a string",
         change: ->(m) { m.merge("token_endpoint" => 42) },
-        operation: :poll, message: "token_endpoint 42 is not an http or https URL" }
+        operation: :poll, message: /token_endpoint must be an HTTPS URL or a loopback HTTP URL/ }
     ].each do |example|
       [
         { source: "pre-discovered", requests: [],
@@ -473,7 +479,7 @@ RSpec.describe Keycardai::OAuth::DeviceAuthorizationClient do
         "192.0.2.1"
       end
       expect(TCPSocket).not_to receive(:open)
-      metadata = parsed_metadata(zone.metadata(device: true).merge("token_endpoint" => "http://zone.example/token"))
+      metadata = parsed_metadata(zone.metadata(device: true).merge("token_endpoint" => "https://zone.example/token"))
       device = described_class.new(metadata: metadata, client_id: "cid", timeout: 0.2)
 
       expect { device.poll_token(authorization) }

@@ -69,6 +69,7 @@ module Keycardai
       private
 
       def post_credentials(params, issuer)
+        Origin.authorization_server_uri(issuer, "issuer")
         if params["client_assertion"] || !@credential
           return post_token_request(params, issuer: issuer, authorization: nil)
         end

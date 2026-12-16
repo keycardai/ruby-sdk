@@ -31,7 +31,7 @@ module Keycardai
         "state" => state
       }.compact
 
-      uri = URI(authorization_endpoint)
+      uri = Origin.authorization_server_uri(authorization_endpoint, "authorization_endpoint")
       sdk_params = params.to_a + Array(resources).uniq.map { |resource| ["resource", resource] }
       uri.query = merge_authorize_query(uri.query, sdk_params)
       uri.to_s
@@ -78,6 +78,7 @@ module Keycardai
       metadata = fetch_authorization_server_metadata(issuer, http_client: http_client, timeout: timeout)
       endpoint = metadata.token_endpoint ||
                  raise(ProtocolError.new("metadata for #{issuer} has no token_endpoint", code: "invalid_metadata"))
+      Origin.authorization_server_uri(endpoint, "token_endpoint")
 
       params = [["grant_type", GrantType::AUTHORIZATION_CODE], ["code", code], ["code_verifier", code_verifier],
                 ["redirect_uri", redirect_uri]]
@@ -129,6 +130,7 @@ module Keycardai
       metadata = fetch_authorization_server_metadata(issuer, http_client: http_client, timeout: timeout)
       endpoint = metadata.token_endpoint ||
                  raise(ProtocolError.new("metadata for #{issuer} has no token_endpoint", code: "invalid_metadata"))
+      Origin.authorization_server_uri(endpoint, "token_endpoint")
 
       params = [["grant_type", GrantType::REFRESH_TOKEN], ["refresh_token", refresh_token]]
       params << ["scope", Array(scopes).join(" ")] unless Array(scopes).empty?

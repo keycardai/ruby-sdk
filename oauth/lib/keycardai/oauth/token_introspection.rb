@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "json"
-require "uri"
 
 module Keycardai
   # Token introspection (RFC 7662).
@@ -26,7 +25,7 @@ module Keycardai
     # Check a token's current status with its authorization server (RFC 7662).
     # An inactive token is a successful result. Results are not cached.
     #
-    # @param issuer [String, nil] the HTTPS zone issuer URL
+    # @param issuer [String, nil] the zone issuer URL
     # @param token [String] an access token or refresh token
     # @param credential [#client_authentication] confidential client credential
     # @param metadata [AuthorizationServerMetadata, nil] pre-discovered metadata
@@ -55,29 +54,21 @@ module Keycardai
 
       def resolve_metadata(issuer, metadata, http_client:, timeout:)
         if metadata
-          zone = require_https_url(metadata.issuer, "metadata issuer")
+          zone = metadata.issuer
+          Origin.authorization_server_uri(zone, "metadata issuer")
           matches = issuer.is_a?(String) && issuer.chomp("/") == zone.chomp("/")
           return [metadata, issuer || zone] if issuer.nil? || matches
 
           raise ConfigurationError, "issuer does not match the metadata issuer"
         end
 
-        discovered = OAuth.fetch_authorization_server_metadata(require_https_url(issuer, "issuer"),
-                                                               http_client: http_client, timeout: timeout)
+        discovered = OAuth.fetch_authorization_server_metadata(issuer, http_client: http_client, timeout: timeout)
         [discovered, discovered.issuer]
       end
 
-      def require_https_url(url, field)
-        uri = URI.parse(url) if url.is_a?(String)
-        return url if uri.is_a?(URI::HTTPS) && !uri.host.to_s.empty?
-
-        raise ConfigurationError, "#{field} must be an HTTPS URL"
-      rescue URI::InvalidURIError
-        raise ConfigurationError, "#{field} must be an HTTPS URL"
-      end
-
       def post(metadata, params, issuer:, credential:, http_client:, timeout:)
-        endpoint = require_https_url(metadata.introspection_endpoint, "introspection_endpoint")
+        endpoint = metadata.introspection_endpoint
+        Origin.authorization_server_uri(endpoint, "introspection_endpoint")
         params, headers = ClientAuth.apply(params, { "Accept" => "application/json" },
                                            issuer: issuer, endpoint: metadata.issuer, credential: credential)
         parse_response(http_client.post_form(endpoint, params, headers: headers, timeout: timeout))
