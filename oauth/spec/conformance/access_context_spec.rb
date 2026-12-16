@@ -567,6 +567,18 @@ RSpec.describe Keycardai::OAuth::AccessContext do
         .to eq([["#{api}/a/1", { "Accept" => "*/*", "X-API-Key" => "k" }], ["#{api}/public", { "Accept" => "*/*" }]])
     end
 
+    it "46d: a chain starting under no resource drops Authorization on every redirect hop" do
+      other = "https://other.example"
+      routes = redirecting("#{other}/x" => "/y", "#{other}/y" => "/z")
+      headers = { "Authorization" => ["Bearer app", "Bearer another"], "aUtHoRiZaTiOn" => "Bearer mixed",
+                  "Accept" => "*/*", "Cookie" => "theme=dark" }
+      http({ api => placement_token }, base: routes).get("#{other}/x", headers: headers)
+
+      redirect_headers = { "Accept" => "*/*", "Cookie" => "theme=dark" }
+      expect(routes.sent.map { |sent| [sent.url, sent.headers] })
+        .to eq([["#{other}/x", headers], ["#{other}/y", redirect_headers], ["#{other}/z", redirect_headers]])
+    end
+
     it "47: a placed query parameter is removed from Location before allow_redirect and the hop" do
       calls = []
       spy = lambda do |from, to|
