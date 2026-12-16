@@ -28,6 +28,12 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
   end
 
   include_examples "token-endpoint discovery is not sticky", %w[7 8 9 10 11 12]
+  include_examples "supplied token metadata", 13
+
+  def expect_supplied_authentication(credential, issuer)
+    expect(credential).to receive(:client_authentication).with(issuer: issuer, endpoint: supplied_endpoint)
+                                                         .and_call_original
+  end
 
   it "1: a request with a scope sets grant_type=client_credentials and scope in the body" do
     http = token_http

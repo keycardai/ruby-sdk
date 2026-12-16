@@ -30,6 +30,13 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
   end
 
   include_examples "token-endpoint discovery is not sticky", %w[8 9 10 11 12 13]
+  include_examples "supplied token metadata", 32
+
+  def expect_supplied_authentication(credential, issuer)
+    expect(credential).to receive(:prepare_token_exchange_request).with(
+      subject_token: "at_subject", resource: nil, token_endpoint: supplied_endpoint, issuer: issuer
+    ).and_call_original
+  end
 
   describe "printed forms" do
     let(:request_form) do
