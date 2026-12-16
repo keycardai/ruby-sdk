@@ -26,10 +26,11 @@ module Keycardai
       # @raise [ConfigurationError] when only one of client_id/client_secret is
       #   given, a credential is combined with a raw pair, or the credential
       #   does not provide client authentication
-      def initialize(issuer:, credential: nil, client_id: nil, client_secret: nil,
+      # @param metadata [AuthorizationServerMetadata, nil] caller-refreshed metadata that bypasses discovery
+      def initialize(issuer: nil, metadata: nil, credential: nil, client_id: nil, client_secret: nil,
                      http_client: HTTP::NetHTTPClient.new, timeout: nil,
                      discovery_ttl: TokenRequests::DEFAULT_DISCOVERY_TTL, clock: MetadataRetry::WALL_CLOCK)
-        initialize_token_client(issuer: issuer, credential: credential, client_id: client_id,
+        initialize_token_client(issuer: issuer, metadata: metadata, credential: credential, client_id: client_id,
                                 client_secret: client_secret, http_client: http_client, timeout: timeout,
                                 discovery_ttl: discovery_ttl, clock: clock)
         return unless credential && !credential.respond_to?(:client_authentication)
@@ -62,7 +63,7 @@ module Keycardai
             "client_assertion_type" => client_assertion_type,
             "client_id" => client_id
           },
-          issuer || @issuer
+          token_issuer(issuer)
         )
       end
 

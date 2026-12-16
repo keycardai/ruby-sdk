@@ -48,7 +48,7 @@ module Keycardai
       # @return [OAuthError, HTTPError]
       def self.error_for(response, endpoint_name: "token endpoint")
         payload = begin
-          JSON.parse(response.body)
+          JSON.parse(response.body) unless (300...400).cover?(response.status)
         rescue JSON::ParserError
           nil
         end
@@ -73,11 +73,12 @@ module Keycardai
 
       private
 
-      def initialize_token_client(issuer:, credential:, client_id:, client_secret:, http_client:, timeout:,
+      def initialize_token_client(issuer:, metadata:, credential:, client_id:, client_secret:, http_client:, timeout:,
                                   discovery_ttl: DEFAULT_DISCOVERY_TTL, clock: MetadataRetry::WALL_CLOCK)
         validate_client_auth(credential, client_id, client_secret)
 
-        @issuer = issuer
+        @issuer = issuer || metadata&.issuer
+        @supplied_token_endpoint = SuppliedTokenMetadata.endpoint(@issuer, metadata) if metadata
         @credential = credential || (client_id ? ClientSecret.new(client_id, client_secret) : nil)
         @http_client = http_client
         @timeout = timeout
@@ -86,6 +87,12 @@ module Keycardai
         @token_endpoints = {}
         @token_endpoint_retry = MetadataRetry.new(@clock)
         @token_endpoint_mutex = Mutex.new
+      end
+
+      def token_issuer(issuer)
+        return issuer || @issuer unless @supplied_token_endpoint
+
+        issuer ? SuppliedTokenMetadata.matching_issuer(@issuer, issuer) : @issuer
       end
 
       def validate_client_auth(credential, client_id, client_secret)
@@ -102,6 +109,8 @@ module Keycardai
       # Transient failures pace subsequent fetches. The mutex serializes
       # cold-cache callers.
       def token_endpoint(issuer = @issuer)
+        return @supplied_token_endpoint if @supplied_token_endpoint
+
         @token_endpoint_mutex.synchronize do
           fresh_token_endpoint(issuer) || @token_endpoint_retry.fetch(issuer) { discover_token_endpoint(issuer) }
         end
@@ -134,5 +143,23 @@ module Keycardai
         TokenRequests.parse_response(response)
       end
     end
+
+    # Validates a supplied token endpoint and its issuer binding.
+    module SuppliedTokenMetadata
+      def self.endpoint(issuer, metadata)
+        Origin.authorization_server_uri(issuer, "issuer")
+        matching_issuer(issuer, metadata.issuer)
+        endpoint = metadata.token_endpoint
+        Origin.authorization_server_uri(endpoint, "token_endpoint")
+        endpoint
+      end
+
+      def self.matching_issuer(issuer, candidate)
+        return issuer if candidate.is_a?(String) && candidate.chomp("/") == issuer.chomp("/")
+
+        raise ConfigurationError, "issuer does not match the metadata issuer"
+      end
+    end
+    private_constant :SuppliedTokenMetadata
   end
 end

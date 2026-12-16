@@ -31,10 +31,11 @@ module Keycardai
       # @raise [ConfigurationError] when only one of client_id/client_secret is
       #   given, a credential is combined with a raw pair, or actor responds
       #   to neither identity_token nor call
-      def initialize(issuer:, credential: nil, client_id: nil, client_secret: nil, actor: nil,
+      # @param metadata [AuthorizationServerMetadata, nil] caller-refreshed metadata that bypasses discovery
+      def initialize(issuer: nil, metadata: nil, credential: nil, client_id: nil, client_secret: nil, actor: nil,
                      http_client: HTTP::NetHTTPClient.new, timeout: nil,
                      discovery_ttl: TokenRequests::DEFAULT_DISCOVERY_TTL, clock: MetadataRetry::WALL_CLOCK)
-        initialize_token_client(issuer: issuer, credential: credential, client_id: client_id,
+        initialize_token_client(issuer: issuer, metadata: metadata, credential: credential, client_id: client_id,
                                 client_secret: client_secret, http_client: http_client, timeout: timeout,
                                 discovery_ttl: discovery_ttl, clock: clock)
         @actor = actor ? WorkloadIdentity.normalize_source(actor) : nil
@@ -89,7 +90,7 @@ module Keycardai
           "client_assertion_type" => client_assertion_type,
           "client_id" => client_id
         }.compact
-        post_exchange(subject_token, overrides, issuer || @issuer)
+        post_exchange(subject_token, overrides, token_issuer(issuer))
       end
 
       # Impersonate a named user: a substitute-user token exchange for
@@ -113,7 +114,7 @@ module Keycardai
           "resource" => resource,
           "scope" => scope
         }.compact
-        post_exchange(OAuth.build_substitute_user_token(user_identifier), overrides, issuer || @issuer,
+        post_exchange(OAuth.build_substitute_user_token(user_identifier), overrides, token_issuer(issuer),
                       include_actor: false)
       end
 
