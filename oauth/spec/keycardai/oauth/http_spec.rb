@@ -98,6 +98,13 @@ RSpec.describe Keycardai::OAuth::HTTP::NetHTTPClient do
     expect(sessions.map(&:port)).to eq([443, 443, 80])
   end
 
+  it "connects to a bracketed IPv6 URL using the unbracketed socket address" do
+    client.get("http://[::1]:3000/discovery")
+
+    expect(sessions.first.host).to eq("::1")
+    expect(sessions.first.port).to eq(3000)
+  end
+
   it "lends a session returned on one thread to the next request on another" do
     Thread.new { client.get("https://zone.example/a") }.join
     client.get("https://zone.example/a")

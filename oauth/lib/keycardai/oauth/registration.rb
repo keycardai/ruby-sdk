@@ -95,6 +95,7 @@ module Keycardai
         endpoint = metadata.registration_endpoint ||
                    raise(ProtocolError.new("metadata for #{issuer} has no registration_endpoint",
                                            code: "invalid_metadata"))
+        Origin.authorization_server_uri(endpoint, "registration_endpoint")
 
         headers = { "Accept" => "application/json" }
         headers["Authorization"] = "Bearer #{initial_access_token}" if initial_access_token

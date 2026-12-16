@@ -30,6 +30,11 @@ Capabilities:
   redirect checks
 - Resource tokens from the local Keycard agent, with no application credential
 
+Authorization-server issuers and endpoints must use HTTPS. HTTP is allowed only
+for the loopback hosts `localhost`, `127.0.0.0/8`, and `::1`. An invalid
+issuer or endpoint raises `Keycardai::OAuth::ConfigurationError` before the SDK
+contacts that URL or opens it in the browser.
+
 ## Quickstart
 
 ### Discover an application credential

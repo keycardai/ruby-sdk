@@ -48,12 +48,15 @@ module Keycardai
     # @raise [NetworkError] transport failure
     def self.fetch_userinfo(issuer, access_token:, metadata: nil,
                             http_client: HTTP::NetHTTPClient.new, timeout: nil)
+      Origin.authorization_server_uri(issuer, "issuer") unless metadata && issuer.nil?
       metadata ||= fetch_authorization_server_metadata(issuer, http_client: http_client, timeout: timeout)
+      Origin.authorization_server_uri(metadata.issuer, "metadata issuer")
       endpoint = metadata.userinfo_endpoint
-      if endpoint.nil? || endpoint.empty?
+      if endpoint.nil? || endpoint == ""
         raise ConfigurationError,
               "authorization server #{metadata.issuer} advertises no userinfo_endpoint"
       end
+      Origin.authorization_server_uri(endpoint, "userinfo_endpoint")
 
       headers = { "Accept" => "application/json", "Authorization" => "Bearer #{access_token}" }
       UserInfo.parse_response(http_client.get(endpoint, headers: headers, timeout: timeout))

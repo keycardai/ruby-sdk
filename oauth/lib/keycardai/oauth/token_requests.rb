@@ -118,6 +118,7 @@ module Keycardai
         metadata = OAuth.fetch_authorization_server_metadata(issuer, http_client: @http_client, timeout: @timeout)
         endpoint = metadata.token_endpoint ||
                    raise(ProtocolError.new("metadata for #{issuer} has no token_endpoint", code: "invalid_metadata"))
+        Origin.authorization_server_uri(endpoint, "token_endpoint")
         @token_endpoints[issuer] = { endpoint: endpoint, fetched_at: @clock.call }
         endpoint
       end

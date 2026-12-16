@@ -185,11 +185,31 @@ RSpec.describe Keycardai::OAuth do
     expect(forms.last).not_to have_key("token_type_hint")
   end
 
-  it "does not send credentials to a non-HTTPS endpoint" do
+  it "5a: does not send credentials to a non-loopback HTTP endpoint supplied in metadata" do
     insecure = metadata.with(introspection_endpoint: "http://zone.test/introspect")
 
     expect { introspect(nil, metadata: insecure) }.to raise_error(described_class::ConfigurationError, /HTTPS/)
     expect(http.requests).to be_empty
+  end
+
+  it "5a: rejects a non-loopback HTTP issuer before discovery or introspection" do
+    insecure = metadata.with(issuer: "http://zone.test")
+
+    expect { introspect(insecure.issuer) }.to raise_error(described_class::ConfigurationError, /HTTPS/)
+    expect { introspect(nil, metadata: insecure) }.to raise_error(described_class::ConfigurationError, /HTTPS/)
+    expect(http.requests).to be_empty
+  end
+
+  %w[http://localhost http://127.0.0.1].each do |loopback_issuer|
+    context "with issuer #{loopback_issuer}" do
+      let(:issuer) { loopback_issuer }
+
+      it "5b: sends the introspection request to the advertised loopback endpoint" do
+        expect(introspect.active).to be(false)
+        expect(http.requests).to eq([discovery_url, endpoint])
+        expect(http.calls.last.verb).to eq(:post)
+      end
+    end
   end
 
   it "rejects metadata from a different issuer" do

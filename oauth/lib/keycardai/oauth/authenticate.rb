@@ -63,8 +63,11 @@ module Keycardai
 
     def self.authorization_endpoint_for(issuer, http_client, timeout)
       metadata = fetch_authorization_server_metadata(issuer, http_client: http_client, timeout: timeout)
-      metadata.authorization_endpoint ||
-        raise(ProtocolError.new("metadata for #{issuer} has no authorization_endpoint", code: "invalid_metadata"))
+      endpoint = metadata.authorization_endpoint ||
+                 raise(ProtocolError.new("metadata for #{issuer} has no authorization_endpoint",
+                                         code: "invalid_metadata"))
+      Origin.authorization_server_uri(endpoint, "authorization_endpoint")
+      endpoint
     end
     private_class_method :authorization_endpoint_for
 

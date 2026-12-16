@@ -1,5 +1,168 @@
 # frozen_string_literal: true
 
+RSpec.describe Keycardai::OAuth, "authorization-server URL policy" do
+  let(:zone) { ZoneFixture.new(issuer: issuer) }
+  let(:issuer) { "https://acme.test" }
+  let(:credential) { described_class::ClientSecret.new("cid", "test-secret") }
+  let(:browser) { ->(url) { throw :browser_opened, url } }
+  let(:metadata) do
+    zone.metadata(oidc: true, device: true).merge(
+      "introspection_endpoint" => "#{issuer}/introspect", "revocation_endpoint" => "#{issuer}/revoke"
+    )
+  end
+  let(:http) { FakeHTTPClient.new { |url| url == zone.metadata_url ? json_response(metadata) : endpoint_response } }
+
+  def device_client
+    described_class::DeviceAuthorizationClient.new(issuer: issuer, client_id: "cid", http_client: http)
+  end
+
+  shared_examples "authorization-server transport" do |field, operation|
+    context "with a non-loopback HTTP issuer" do
+      let(:issuer) { "http://acme.test" }
+
+      it "12: rejects the issuer before any request or browser open" do
+        expect { instance_exec(&operation) }.to raise_error(described_class::ConfigurationError, /issuer/)
+        expect(http.requests).to be_empty
+      end
+    end
+
+    if field
+      context "with an insecure #{field}" do
+        let(:metadata) { super().merge(field => "http://localhost.evil.test/endpoint") }
+
+        it "12a: rejects the endpoint after discovery and before using it" do
+          expect { instance_exec(&operation) }.to raise_error(described_class::ConfigurationError, /#{field}/)
+          expect(http.requests).to eq([zone.metadata_url])
+        end
+      end
+    end
+
+    %w[http://localhost:8080 http://127.0.0.1 http://[::1]:3000 http://127.12.34.56].each do |loopback|
+      context "with issuer #{loopback}" do
+        let(:issuer) { loopback }
+
+        it "12b: uses the loopback issuer and its advertised endpoint" do
+          opened = catch(:browser_opened) { instance_exec(&operation) }
+          requests = [zone.metadata_url]
+          if field == "authorization_endpoint"
+            expect(opened).to start_with("#{metadata.fetch(field)}?")
+          elsif field
+            requests << metadata.fetch(field)
+          end
+          expect(http.requests).to eq(requests)
+        end
+      end
+    end
+  end
+
+  context "during discovery" do
+    include_examples "authorization-server transport", nil, lambda {
+      described_class.fetch_authorization_server_metadata(issuer, http_client: http)
+    }
+  end
+
+  context "during JWKS lookup" do
+    let(:endpoint_response) { json_response(zone.jwks) }
+
+    include_examples "authorization-server transport", "jwks_uri", lambda {
+      described_class::JWKSKeyring.new(http_client: http).key(issuer, "kid-1", "RS256")
+    }
+  end
+
+  context "during token operations" do
+    let(:endpoint_response) { json_response({ "access_token" => "at" }) }
+
+    {
+      "token exchange" => -> { exchange_client.exchange_token(subject_token: "subject") },
+      "impersonation" => -> { exchange_client.impersonate(user_identifier: "user", resource: "https://api.acme.test") },
+      "client credentials" => lambda {
+        described_class::ClientCredentialsClient.new(issuer: issuer, http_client: http).request_token
+      },
+      "code exchange" => lambda {
+        described_class.exchange_authorization_code(issuer, code: "code", code_verifier: "verifier",
+                                                            redirect_uri: "http://localhost/cb", http_client: http)
+      },
+      "refresh" => lambda {
+        described_class.refresh_authorization(issuer, refresh_token: "rt", client_id: "cid", http_client: http)
+      },
+      "device poll" => -> { device_client.poll_token(device_authorization) }
+    }.each do |name, operation|
+      context "during #{name}" do
+        include_examples "authorization-server transport", "token_endpoint", operation
+      end
+    end
+
+    def exchange_client
+      described_class::TokenExchangeClient.new(issuer: issuer, credential: credential, http_client: http)
+    end
+
+    def device_authorization
+      described_class::DeviceAuthorization.new(device_code: "device-code", user_code: "user-code",
+                                               verification_uri: "#{issuer}/verify", expires_in: 60,
+                                               expires_at: Time.now + 60)
+    end
+  end
+
+  context "during device authorization" do
+    let(:endpoint_response) do
+      json_response({ "device_code" => "device-code", "user_code" => "user-code",
+                      "verification_uri" => "#{issuer}/verify", "expires_in" => 60 })
+    end
+
+    include_examples "authorization-server transport", "device_authorization_endpoint", lambda {
+      device_client.request_device_authorization
+    }
+  end
+
+  context "during introspection" do
+    let(:endpoint_response) { json_response({ "active" => false }) }
+
+    include_examples "authorization-server transport", "introspection_endpoint", lambda {
+      described_class.introspect_token(issuer, token: "at", credential: credential, http_client: http)
+    }
+  end
+
+  context "during revocation" do
+    let(:endpoint_response) { json_response({}) }
+
+    include_examples "authorization-server transport", "revocation_endpoint", lambda {
+      described_class.revoke_token(issuer, token: "rt", credential: credential, http_client: http)
+    }
+  end
+
+  context "during client registration" do
+    let(:endpoint_response) { json_response({ "client_id" => "cid" }, status: 201) }
+
+    include_examples "authorization-server transport", "registration_endpoint", lambda {
+      described_class.register_client(issuer, http_client: http)
+    }
+  end
+
+  context "during userinfo fetch" do
+    let(:endpoint_response) { json_response({ "sub" => "user" }) }
+
+    include_examples "authorization-server transport", "userinfo_endpoint", lambda {
+      described_class.fetch_userinfo(issuer, access_token: "at", http_client: http)
+    }
+
+    it "12: rejects an insecure issuer in caller-supplied metadata" do
+      supplied = described_class::AuthorizationServerMetadata.new(issuer: "http://acme.test",
+                                                                  userinfo_endpoint: zone.userinfo_url)
+
+      expect { described_class.fetch_userinfo(nil, access_token: "at", metadata: supplied, http_client: http) }
+        .to raise_error(described_class::ConfigurationError, /metadata issuer/)
+      expect(http.requests).to be_empty
+    end
+  end
+
+  context "before opening the authorization page" do
+    include_examples "authorization-server transport", "authorization_endpoint", lambda {
+      described_class.authenticate(issuer: issuer, client_id: "cid", http_client: http,
+                                   port: 0, browser_opener: browser)
+    }
+  end
+end
+
 RSpec.describe "Base metadata caching" do
   let(:zone) { ZoneFixture.new }
   let(:clock) { FakeClock.new }
