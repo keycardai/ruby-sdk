@@ -184,3 +184,42 @@ RSpec.describe "Base metadata caching" do
     expect(client.request_token.access_token).to eq("at")
   end
 end
+
+RSpec.describe "Base insufficient authorization" do
+  let(:zone) { ZoneFixture.new }
+  let(:resource) { "https://api.example.com" }
+
+  %i[exchange_token impersonate].each do |operation|
+    context "with #{operation}" do
+      [
+        ["8", 400, "insufficient_authorization",
+         "User authorization is required for resource https://api.example.com", true, false],
+        ["9", 400, "insufficient_authorization", "User consent is required.", true, false],
+        ["10", 429, "insufficient_authorization", nil, false, true],
+        ["10", 503, "insufficient_authorization", nil, false, true],
+        ["11", 400, "access_denied", nil, false, false]
+      ].each do |test_case|
+        row, status, code, description, matches, retryable = test_case
+        it "#{row}: classifies HTTP #{status} with #{code}" do
+          uri = "https://auth.example.com/error"
+          payload = { "error" => code, "error_description" => description, "error_uri" => uri, "reason" => "denied" }
+          http = FakeHTTPClient.new do |url, _params|
+            url == zone.metadata_url ? json_response(zone.metadata) : json_response(payload, status: status)
+          end
+          client = Keycardai::OAuth::TokenExchangeClient.new(issuer: zone.issuer, http_client: http)
+          args = operation == :impersonate ? { user_identifier: "alice@example.com" } : { subject_token: "subject" }
+
+          expect { client.public_send(operation, resource: resource, **args) }
+            .to raise_error(Keycardai::OAuth::OAuthError) { |error|
+              expect(error.class).to eq(Keycardai::OAuth::OAuthError)
+              expect(error).to have_attributes(status: status, error: code, error_description: description,
+                                               error_uri: uri, reason: "denied")
+              expect(error.insufficient_authorization?).to eq(matches)
+              expect(error.retryable?).to eq(retryable)
+            }
+          expect(http.calls.count { |call| call.url == zone.token_url }).to eq(1)
+        end
+      end
+    end
+  end
+end

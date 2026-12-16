@@ -83,6 +83,11 @@ module Keycardai
       def retryable?
         super || !PERMANENT_ERROR_CODES.include?(error)
       end
+
+      # @return [Boolean] whether the server denied authorization without a transient status
+      def insufficient_authorization?
+        error == "insufficient_authorization" && status != 429 && !(500..599).cover?(status)
+      end
     end
 
     # DeviceAuthorizationClient#wait_for_token stopped because a poll failed
