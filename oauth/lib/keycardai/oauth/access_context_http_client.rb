@@ -15,12 +15,12 @@ module Keycardai
     # - raises the context's global error, if one is set, and sends nothing;
     # - refuses a path with a "." or ".." segment (invalid_path);
     # - finds the resource the URL falls under: same origin, and the longest
-    #   path prefix. A URL under no resource is sent as the caller gave it;
+    #   path prefix. A first hop under no resource is sent as the caller gave it;
     # - calls AccessContext#access for that resource, places the token with
     #   OAuth.token_presentation, and applies the fields to the request.
     #
-    # A request whose URL falls under a resource loses the caller's
-    # Authorization headers, on its first hop and on every later one.
+    # The caller's Authorization headers are removed on every redirect hop
+    # and on the first hop if it falls under a resource.
     #
     # The client follows redirects itself. Its base must not follow them.
     # A hop gets the credential only when it falls under the same resource
@@ -238,13 +238,11 @@ module Keycardai
       end
 
       # 301, 302 and 303 turn a method other than GET or HEAD into a GET
-      # without a body. A hop to another origin drops the caller's
-      # Authorization and Cookie headers, for this hop and every later one.
+      # without a body. Every redirect drops the caller's Authorization
+      # headers. A redirect to another origin also drops Cookie headers.
       def next_hop(hop, status, target)
-        unless Origin.of(hop.uri) == Origin.of(target)
-          hop = hop.with(headers: PlacedRequest.without_headers(hop.headers, %w[Authorization Cookie]))
-        end
-        hop = hop.with(uri: target)
+        names = Origin.of(hop.uri) == Origin.of(target) ? ["Authorization"] : %w[Authorization Cookie]
+        hop = hop.with(uri: target, headers: PlacedRequest.without_headers(hop.headers, names))
         return hop unless [301, 302, 303].include?(status) && !%w[GET HEAD].include?(hop.verb)
 
         headers = PlacedRequest.without_headers(hop.headers, %w[Content-Type Content-Length])

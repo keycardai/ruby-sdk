@@ -149,8 +149,9 @@ response.status
 ```
 
 The client sends a token only to the origin and path of the resource it was
-granted for. A request to any other URL goes out unchanged. The client
-follows redirects itself. It calls `allow_redirect` before each hop from a
+granted for. A first request that matches no resource goes out unchanged.
+The client follows redirects itself and removes the caller's `Authorization`
+headers on every redirect hop. It calls `allow_redirect` before each hop from a
 request that has the credential. A hop that is not under the same
 resource does not get the credential. The default `allow_redirect` allows
 the same scheme, host and port only. `get`, `post_form`, `post_json` and `request(method, url, ...)`
