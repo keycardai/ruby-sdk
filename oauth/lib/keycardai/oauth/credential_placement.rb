@@ -227,10 +227,8 @@ module Keycardai
       end
 
       def basic_field(token)
-        user_id = token.user_id
-        unless user_id.is_a?(String) && !user_id.include?(":")
-          fail_with("invalid_credential", "Basic", "user_id is missing, is not a string, or has a colon")
-        end
+        user_id = secret(token, :user_id, "Basic")
+        fail_with("invalid_credential", "Basic", "user_id has a colon") if user_id.include?(":")
         pair = basic_pair(user_id, secret(token, :access_token, "Basic"))
         Field.new("header", "Authorization", "Basic #{[pair].pack("m0")}")
       end
@@ -251,9 +249,8 @@ module Keycardai
         [place(user, secret(token, :username, type), type), place(password, secret(token, :access_token, type), type)]
       end
 
-      # A secret member of the token response: +access_token+, or the
-      # +username+ of Keycard-Password. Refuses one that is absent, empty or
-      # not a String. A Basic +user_id+ may be empty.
+      # A secret member of the token response. Refuses one that is absent,
+      # empty or not a String.
       def secret(token, member, type)
         value = token.public_send(member)
         return value if value.is_a?(String) && !value.empty?

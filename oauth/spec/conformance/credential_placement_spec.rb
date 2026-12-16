@@ -217,7 +217,7 @@ RSpec.describe "Credential Placement" do
     "42: Keycard-Password without a username, and with an empty one" => [nil, ""].map do |username|
       ["invalid_credential", -> { secret_password_token(password_with.call, username: username) }]
     end,
-    "43: Basic without user_id, and with a colon in user_id" => [nil, "user-s3cr3t:x"].map do |user_id|
+    "43: Basic with a missing, empty, or colon-containing user_id" => [nil, "", "user-s3cr3t:x"].map do |user_id|
       ["invalid_credential", -> { placement_token("Basic", access_token: "s3cr3t", user_id: user_id) }]
     end,
     "44: an empty key" => [["invalid_credential", -> { api_key_token(header_api_key.call("X-API-Key"), key: "") }]],
@@ -353,11 +353,6 @@ RSpec.describe "Credential Placement" do
       it "refuses #{name} with #{reason}" do
         expect_refused(instance_exec(&build), reason)
       end
-    end
-
-    it "sends Basic with an empty user_id" do
-      expect_presented(placement_token("Basic", access_token: "pw", user_id: ""),
-                       headers: { "Authorization" => basic_auth("", "pw") })
     end
 
     it "freezes each map" do
