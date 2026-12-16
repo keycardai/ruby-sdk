@@ -2,6 +2,6 @@
 
 module Keycardai
   module OAuth
-    VERSION = "0.21.4"
+    VERSION = "0.22.0"
   end
 end
