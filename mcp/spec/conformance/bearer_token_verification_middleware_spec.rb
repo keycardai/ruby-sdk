@@ -771,6 +771,19 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(probe.ran?).to be(false)
     end
 
+    context "with a loopback HTTP issuer" do
+      let(:zone_issuer) { "http://[::1]:3000" }
+
+      it "base 12b: discovers metadata and introspects on the loopback host" do
+        expect(gate.call(bearer_env(token)).first).to eq(200)
+        expect(http.calls.map(&:url)).to eq([
+                                              "#{zone_issuer}/.well-known/oauth-authorization-server",
+                                              "#{zone_issuer}/inspect-token"
+                                            ])
+        expect(http.calls.map(&:verb)).to eq(%i[get post])
+      end
+    end
+
     it "20: returns an unchallenged 503 for transport, HTTP, metadata, OAuth, and malformed-response failures" do
       clients = [
         introspection_http { raise Keycardai::OAuth::NetworkError, "connection refused" },
