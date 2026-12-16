@@ -142,7 +142,7 @@ module Keycardai
 
       UNAVAILABLE_ERRORS = [
         Keycardai::OAuth::JWKSFetchError, Keycardai::OAuth::JWKSDiscoveryError,
-        Keycardai::OAuth::HTTPError, Keycardai::OAuth::NetworkError
+        Keycardai::OAuth::HTTPError, Keycardai::OAuth::NetworkError, Keycardai::OAuth::ConfigurationError
       ].freeze
       private_constant :UNAVAILABLE_ERRORS
 

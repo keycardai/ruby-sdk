@@ -1112,6 +1112,23 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     include_examples "temporarily unavailable"
   end
 
+  it "answers 503 without a challenge when discovery advertises a non-loopback HTTP jwks_uri" do
+    discovery_url = "#{zone_issuer}/.well-known/oauth-authorization-server"
+    http = FakeHTTPClient.new do |url, _params|
+      raise "unexpected request: #{url}" unless url == discovery_url
+
+      http_json({ "issuer" => zone_issuer, "jwks_uri" => "http://acme.test/.well-known/jwks.json" })
+    end
+
+    status, headers, body = unavailable_middleware(http).call(bearer_env(zone_token))
+
+    expect(status).to eq(503)
+    expect(headers).not_to have_key("www-authenticate")
+    expect(JSON.parse(body.join)).to eq({ "error" => "temporarily_unavailable" })
+    expect(http.calls.map(&:url)).to eq([discovery_url])
+    expect(probe.ran?).to be(false)
+  end
+
   it "a kid absent from a JWKS that loaded is an invalid token: 401 invalid_token with a challenge" do
     jwk = JWT::JWK.new(zone_key.public_key, { kid: "kid-1", use: "sig", alg: "RS256" })
     http = FakeHTTPClient.new do |url, _params|
