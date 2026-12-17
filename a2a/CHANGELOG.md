@@ -72,10 +72,9 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
 
 - feat(keycardai-a2a): delegation client and agent card discovery (#10)
-- Adds A2A delegation
-matching the Go boundary (delegation client only; agent-framework
-hosting glue is out of scope, and no community A2A gem dependency):
-- - ServiceDiscovery: agent card fetch from /.well-known/agent-card.json
+- Adds a delegation client, like the Go SDK. It does not host agents or
+  depend on a community A2A gem.
+- ServiceDiscovery: agent card fetch from /.well-known/agent-card.json
   with a 15-minute refreshable cache; a card must carry a name
 - DelegationClient: discover, RFC 8693 exchange (subject = the user
   token, resource = the target agent, this agent authenticates with its
@@ -85,6 +84,5 @@ hosting glue is out of scope, and no community A2A gem dependency):
 - Typed DiscoveryError / InvocationError (with the JSON-RPC error
   payload); exchange failures surface as the oauth OAuthError per hop
 - A2A.text_message convenience for single-text-part params
-- Conformance suite covers A2A delegation, plus card-declared
-endpoint and cache-TTL coverage; the multi-hop act-chain rows are the
-integration table for the E2E phase.
+- Conformance tests cover A2A delegation, card-declared endpoints, and
+  cache TTL. Multi-hop actor chains are left to end-to-end testing.

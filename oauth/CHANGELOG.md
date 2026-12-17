@@ -626,9 +626,8 @@ keycard_app_id and a non-Keycard case where both are nil.
 
 
 - feat(keycardai-oauth): authenticate loopback flow and challenge-driven entry (#7)
-- Adds the
-high-level convenience layer:
-- - authenticate: PKCE pair + CSRF state, authorize URL, shell-free
+- Adds loopback authentication and challenge-driven discovery.
+- authenticate: PKCE pair + CSRF state, authorize URL, shell-free
   browser launch (open / xdg-open / cmd start), single-shot loopback
   callback server (RFC 8252, converged defaults: port 8765, 300s
   timeout, verifier length 128; port 0 binds ephemeral), state
@@ -640,7 +639,7 @@ high-level convenience layer:
 - Tested against a real loopback server with a fake browser driving the
 redirect (round trip, forged state, denied authorization, timeout).
 - feat(keycardai-oauth): AccessContext, exchange orchestration, TokenVerifier, multi-zone (#6)
-- - AccessContext: throwing access(resource) with typed
+- AccessContext: throwing access(resource) with typed
   ResourceAccessError (global_error / resource_error / missing_token,
   available_resources carried), non-throwing getters, status, mutators
   for the grant layer, thread-safe, merge

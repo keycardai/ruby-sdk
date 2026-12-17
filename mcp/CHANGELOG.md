@@ -79,7 +79,7 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
 
 - feat(keycardai-mcp): Rack bearer middleware, metadata endpoints, AuthProvider grant (#8)
-- - RequireBearerAuth: fail-closed Rack middleware; 401 RFC 6750
+- RequireBearerAuth: fail-closed Rack middleware; 401 RFC 6750
   challenge with the RFC 9728 resource_metadata URL, 400 on malformed
   headers, 401 invalid_token on non-bearer schemes (TS/Go position),
   403 insufficient_scope on missing required_scopes (all-of; gating is
