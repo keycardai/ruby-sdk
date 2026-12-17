@@ -15,6 +15,9 @@ the loopback flow (RFC 8252), JWT signing and verification with a caching JWKS
 keyring, the three application credentials (ClientSecret with multi-zone,
 WebIdentity, WorkloadIdentity with pluggable token sources), and AccessContext.
 
+## 0.22.1-keycardai-oauth (2026-12-17)
+- fix(keycardai-oauth): reject authorization server redirects before reading bodies (SDK-260) (#174)
+
 ## 0.22.0-keycardai-oauth (2026-12-16)
 - feat(keycardai-oauth): accept pre-discovered metadata in token clients (SDK-266) (#170)
 
