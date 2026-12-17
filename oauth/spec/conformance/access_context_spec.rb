@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-# Conformance suite for keycard-sdk-spec specs/delegated-access/access-context.md.
-# Each example maps to a row of the spec's Unit Tests table.
 RSpec.describe Keycardai::OAuth::AccessContext do
   let(:token) { Keycardai::OAuth::TokenResponse.from_wire({ "access_token" => "at_a" }) }
   let(:upstream_error) { Keycardai::OAuth::OAuthError.new("rejected", error: "invalid_grant", status: 400) }
@@ -14,11 +12,11 @@ RSpec.describe Keycardai::OAuth::AccessContext do
     described_class.new.tap { |ctx| ctx.set_resource_error("https://a.test", upstream_error) }
   end
 
-  it "1: access returns the token for a successful resource" do
+  it "access returns the token for a successful resource" do
     expect(context_with_token.access("https://a.test")).to eq(token)
   end
 
-  it "2: access throws ResourceAccessError (resource_error) for a failed resource" do
+  it "access throws ResourceAccessError (resource_error) for a failed resource" do
     expect { context_with_error.access("https://a.test") }
       .to raise_error(Keycardai::OAuth::ResourceAccessError) { |e|
         expect(e.error_type).to eq("resource_error")
@@ -26,7 +24,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       }
   end
 
-  it "3: access throws ResourceAccessError (missing_token) for an ungranted resource" do
+  it "access throws ResourceAccessError (missing_token) for an ungranted resource" do
     expect { context_with_token.access("https://other.test") }
       .to raise_error(Keycardai::OAuth::ResourceAccessError) { |e|
         expect(e.error_type).to eq("missing_token")
@@ -34,7 +32,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       }
   end
 
-  it "4: access throws ResourceAccessError (global_error) when a global error is set" do
+  it "access throws ResourceAccessError (global_error) when a global error is set" do
     ctx = context_with_token
     ctx.set_error(upstream_error)
 
@@ -42,63 +40,63 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       .to raise_error(Keycardai::OAuth::ResourceAccessError) { |e| expect(e.error_type).to eq("global_error") }
   end
 
-  it "5: resource_error returns the recorded error for a failed resource" do
+  it "resource_error returns the recorded error for a failed resource" do
     expect(context_with_error.resource_error("https://a.test")).to eq(upstream_error)
   end
 
-  it "6: resource_error returns nil for a successful resource" do
+  it "resource_error returns nil for a successful resource" do
     expect(context_with_token.resource_error("https://a.test")).to be_nil
   end
 
-  it "7: errors? is false when all exchanges succeeded" do
+  it "errors? is false when all exchanges succeeded" do
     expect(context_with_token.errors?).to be(false)
   end
 
-  it "8: errors? is true when a per-resource exchange failed" do
+  it "errors? is true when a per-resource exchange failed" do
     expect(context_with_error.errors?).to be(true)
   end
 
-  it "9: errors? is true when a global error is set" do
+  it "errors? is true when a global error is set" do
     ctx = described_class.new
     ctx.set_error(upstream_error)
 
     expect(ctx.errors?).to be(true)
   end
 
-  it "10: error? is false when only per-resource errors exist" do
+  it "error? is false when only per-resource errors exist" do
     expect(context_with_error.error?).to be(false)
   end
 
-  it "11: status is success when all exchanges succeeded" do
+  it "status is success when all exchanges succeeded" do
     expect(context_with_token.status).to eq("success")
   end
 
-  it "12: status is partial_error when a per-resource exchange failed" do
+  it "status is partial_error when a per-resource exchange failed" do
     expect(context_with_error.status).to eq("partial_error")
   end
 
-  it "13: status is error when a global error is set" do
+  it "status is error when a global error is set" do
     ctx = context_with_error
     ctx.set_error(upstream_error)
 
     expect(ctx.status).to eq("error")
   end
 
-  it "14: successful_resources lists only resources with tokens" do
+  it "successful_resources lists only resources with tokens" do
     ctx = context_with_token
     ctx.set_resource_error("https://b.test", upstream_error)
 
     expect(ctx.successful_resources).to eq(["https://a.test"])
   end
 
-  it "15: failed_resources lists only resources with recorded errors" do
+  it "failed_resources lists only resources with recorded errors" do
     ctx = context_with_token
     ctx.set_resource_error("https://b.test", upstream_error)
 
     expect(ctx.failed_resources).to eq(["https://b.test"])
   end
 
-  it "16: a later set_resource_error clears the token, and a later set_token clears the error" do
+  it "a later set_resource_error clears the token, and a later set_token clears the error" do
     ctx = context_with_token
     ctx.set_resource_error("https://a.test", upstream_error)
     expect(ctx.successful_resources).to be_empty
@@ -157,7 +155,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(ctx.resource_error("https://bad.test")).to be_a(Keycardai::OAuth::OAuthError)
     end
 
-    it "5a: preserves the authorization-server reason in the resource error" do
+    it "preserves the authorization-server reason in the resource error" do
       http = FakeHTTPClient.new do |url, _params|
         next json_response(zone.metadata) if url == zone.metadata_url
 
@@ -186,10 +184,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
     end
   end
 
-  # Rows 17 to 52: AccessContext#http_client against a RecordingHTTPClient
-  # base, with no network except row 37. Unless a row says otherwise, the
-  # context has a token for https://api.example, and a path alone is on
-  # that origin.
+  # Requests use a recording client unless the example needs a real connection.
   describe "sending requests" do
     let(:api) { "https://api.example" }
     let(:base) { RecordingHTTPClient.new }
@@ -218,26 +213,26 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       end
     end
 
-    it "17: a scheme placement replaces the caller's Authorization" do
+    it "a scheme placement replaces the caller's Authorization" do
       token = api_key_token({ "in" => "scheme", "name" => "Sentry-Bearer" })
       http({ api => token }).get("#{api}/x", headers: { "Authorization" => "Bearer old" })
 
       expect(header_values(base.sent.first.headers, "Authorization")).to eq(["Sentry-Bearer k"])
     end
 
-    it "18: a header placement removes the caller's Authorization" do
+    it "a header placement removes the caller's Authorization" do
       http({ api => api_key_token(header_key) }).get("#{api}/x", headers: { "Authorization" => "Bearer old" })
 
       expect(base.sent.first.headers).to eq("X-API-Key" => "k")
     end
 
-    it "19: a query placement removes the caller's Authorization" do
+    it "a query placement removes the caller's Authorization" do
       http({ api => api_key_token(query_key) }).get("#{api}/x", headers: { "Authorization" => "Bearer old" })
 
       expect(base.sent.first.to_h.slice(:url, :headers)).to eq(url: "#{api}/x?api_key=k", headers: {})
     end
 
-    it "20: a placed header replaces one of the same name in another case" do
+    it "a placed header replaces one of the same name in another case" do
       http({ api => api_key_token(header_key) }).get("#{api}/x", headers: { "x-api-key" => "old" })
 
       expect(header_values(base.sent.first.headers, "X-API-Key")).to eq(["k"])
@@ -273,19 +268,19 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       end
     end
 
-    it "27: a token that cannot be placed is refused and not sent" do
+    it "a token that cannot be placed is refused and not sent" do
       expect { http({ api => api_key_token(nil) }).get("#{api}/x") }
         .to refused("invalid_method", "Keycard-API-Key: method is missing or is not an object")
       expect(base.sent).to be_empty
     end
 
-    it "28: an http resource whose host is not loopback is refused and not sent" do
+    it "an http resource whose host is not loopback is refused and not sent" do
       expect { http({ "http://api.example" => placement_token }).get("http://api.example/x") }
         .to refused("invalid_origin")
       expect(base.sent).to be_empty
     end
 
-    it "29: resources that are not http or https URLs match no request" do
+    it "resources that are not http or https URLs match no request" do
       tokens = { "api.example" => placement_token, "urn:example:api" => placement_token }
       http(tokens).get("#{api}/x", headers: { "Accept" => "*/*" })
 
@@ -293,26 +288,26 @@ RSpec.describe Keycardai::OAuth::AccessContext do
     end
 
     %w[http://localhost:8080 http://127.0.0.1 http://[::1]:3000].each do |resource|
-      it "30: an http loopback resource #{resource} gets the credential" do
+      it "an http loopback resource #{resource} gets the credential" do
         http({ resource => placement_token }).get("#{resource}/x")
 
         expect(base.sent.first.headers).to eq("Authorization" => "Bearer k")
       end
     end
 
-    it "31: a resource with the default port matches a request without one" do
+    it "a resource with the default port matches a request without one" do
       http({ "https://api.example:443" => placement_token }).get("#{api}/mcp")
 
       expect(base.sent.first.headers).to eq("Authorization" => "Bearer k")
     end
 
-    it "32: a request to another origin is sent unchanged" do
+    it "a request to another origin is sent unchanged" do
       http({ api => placement_token }).get("https://other.example/x", headers: { "Authorization" => "Bearer app" })
 
       expect(base.sent.first.headers).to eq("Authorization" => "Bearer app")
     end
 
-    it "33: the resource with the longest matching path places its token" do
+    it "the resource with the longest matching path places its token" do
       client = http({ "#{api}/a" => placement_token(access_token: "ta"),
                       "#{api}/a/b" => placement_token(access_token: "tb") })
       %w[/a/b/c /a/x /ab].each { |path| client.get("#{api}#{path}") }
@@ -321,7 +316,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
                                               { "Authorization" => "Bearer ta" }, {}])
     end
 
-    it "33a: a resource path with a trailing / matches the path without it" do
+    it "a resource path with a trailing / matches the path without it" do
       client = http({ "#{api}/mcp/" => placement_token })
       %w[/mcp /mcp/x /mcpx].each { |path| client.get("#{api}#{path}") }
 
@@ -329,21 +324,21 @@ RSpec.describe Keycardai::OAuth::AccessContext do
     end
 
     [["https://api.example"], ["https://api.example/"]].each do |(resource)|
-      it "33b: the resource #{resource} matches every path" do
+      it "the resource #{resource} matches every path" do
         http({ resource => placement_token }).get("#{api}/x")
 
         expect(base.sent.first.headers).to eq("Authorization" => "Bearer k")
       end
     end
 
-    it "33c: two resources with the same longest path are refused and not sent" do
+    it "two resources with the same longest path are refused and not sent" do
       client = http({ "#{api}/mcp" => placement_token, "#{api}/mcp/" => placement_token })
 
       expect { client.get("#{api}/mcp/x") }.to refused("ambiguous_resource")
       expect(base.sent).to be_empty
     end
 
-    it "34: a resource with a recorded error raises resource_error and is not sent" do
+    it "a resource with a recorded error raises resource_error and is not sent" do
       context = described_class.new.tap { |ctx| ctx.set_resource_error(api, RuntimeError.new("denied")) }
 
       expect { context.http_client(http_client: base).get("#{api}/x") }
@@ -351,7 +346,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(base.sent).to be_empty
     end
 
-    it "34a: a recorded error for an http resource that is not loopback raises resource_error, not invalid_origin" do
+    it "a recorded error for an http resource that is not loopback raises resource_error, not invalid_origin" do
       resource = "http://api.example"
       context = described_class.new.tap { |ctx| ctx.set_resource_error(resource, RuntimeError.new("denied")) }
 
@@ -360,7 +355,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(base.sent).to be_empty
     end
 
-    it "35: a global error is raised for every request, and nothing is sent" do
+    it "a global error is raised for every request, and nothing is sent" do
       context = described_class.new.tap { |ctx| ctx.set_error(RuntimeError.new("down")) }
       client = context.http_client(http_client: base)
 
@@ -371,7 +366,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(base.sent).to be_empty
     end
 
-    it "36: the client uses a token set after it was created" do
+    it "the client uses a token set after it was created" do
       context = described_class.new(api => placement_token(access_token: "old"))
       client = context.http_client(http_client: base)
       context.set_token(api, placement_token(access_token: "new"))
@@ -380,7 +375,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(base.sent.first.headers).to eq("Authorization" => "Bearer new")
     end
 
-    describe "37: a request that fails" do
+    describe "a request that fails" do
       let(:key) { "key-s3cr3t" }
 
       def expect_clean(error)
@@ -453,7 +448,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
     end
 
     %w[https://other.example/mcp http://api.example/mcp https://api.example:8443/mcp].each do |hop|
-      it "38: a redirect to #{hop} is refused before the hop, and the message names the host only" do
+      it "a redirect to #{hop} is refused before the hop, and the message names the host only" do
         routes = redirecting("#{api}/mcp" => hop)
 
         expect { http({ api => placement_token }, base: routes).get("#{api}/mcp") }
@@ -465,7 +460,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       end
     end
 
-    it "39: a refused redirect with the key in its Location leaves the key out of the message" do
+    it "a refused redirect with the key in its Location leaves the key out of the message" do
       routes = redirecting("#{api}/mcp?api_key=key-s3cr3t" => "https://other.example/mcp?api_key=key-s3cr3t")
       client = http({ api => api_key_token(query_key, key: "key-s3cr3t") }, base: routes)
 
@@ -476,7 +471,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(routes.sent.map(&:url)).to eq(["#{api}/mcp?api_key=key-s3cr3t"])
     end
 
-    it "40: a hop to the same origin gets the placed header once" do
+    it "a hop to the same origin gets the placed header once" do
       routes = redirecting("#{api}/old" => "https://api.example:443/mcp")
       http({ api => api_key_token(header_key) }, base: routes).get("#{api}/old")
 
@@ -484,14 +479,14 @@ RSpec.describe Keycardai::OAuth::AccessContext do
         .to eq([["#{api}/old", { "X-API-Key" => "k" }], ["#{api}/mcp", { "X-API-Key" => "k" }]])
     end
 
-    it "41: a hop to the same origin gets the placed query parameter" do
+    it "a hop to the same origin gets the placed query parameter" do
       routes = redirecting("#{api}/old?api_key=k" => "/mcp")
       http({ api => api_key_token(query_key) }, base: routes).get("#{api}/old")
 
       expect(routes.sent.map(&:url)).to eq(["#{api}/old?api_key=k", "#{api}/mcp?api_key=k"])
     end
 
-    it "42: allow_redirect sees each hop of a chain, from the URL that redirected" do
+    it "allow_redirect sees each hop of a chain, from the URL that redirected" do
       calls = []
       spy = lambda do |from, to|
         calls << [from, to]
@@ -505,7 +500,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(routes.sent.map(&:url)).to eq(["#{api}/a", "#{api}/b"])
     end
 
-    it "43: an allow_redirect that refuses every hop refuses a same-origin redirect" do
+    it "an allow_redirect that refuses every hop refuses a same-origin redirect" do
       routes = redirecting("#{api}/x" => "/other")
 
       expect { http({ api => placement_token }, base: routes, allow_redirect: refuse_all).get("#{api}/x") }
@@ -513,7 +508,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(routes.sent.map(&:url)).to eq(["#{api}/x"])
     end
 
-    it "44: an allowed hop to another origin has every placed name removed" do
+    it "an allowed hop to another origin has every placed name removed" do
       method = { "username" => { "in" => "header", "name" => "X-User" },
                  "password" => { "in" => "query", "name" => "pw" } }
       routes = redirecting("#{api}/mcp?pw=p" => "https://other.example/mcp?pw=x")
@@ -525,7 +520,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
                 ["https://other.example/mcp", { "Accept" => "*/*" }]])
     end
 
-    it "45: a hop under another resource of the same origin does not get either credential" do
+    it "a hop under another resource of the same origin does not get either credential" do
       tokens = { "#{api}/a" => api_key_token(header_key, key: "ka"),
                  "#{api}/b" => api_key_token(header_key, key: "kb") }
       routes = redirecting("#{api}/a/1" => "/b/2")
@@ -535,14 +530,14 @@ RSpec.describe Keycardai::OAuth::AccessContext do
         .to eq([["#{api}/a/1", { "X-API-Key" => "ka" }], ["#{api}/b/2", {}]])
     end
 
-    it "46: a request sent without the credential does not gain it on a redirect" do
+    it "a request sent without the credential does not gain it on a redirect" do
       routes = redirecting("https://other.example/x" => "#{api}/x")
       http({ api => placement_token }, base: routes).get("https://other.example/x")
 
       expect(routes.sent.map(&:headers)).to eq([{}, {}])
     end
 
-    it "46a: once a hop goes out without the credential, no later hop gets it" do
+    it "once a hop goes out without the credential, no later hop gets it" do
       routes = redirecting("#{api}/a/1" => "/public", "#{api}/public" => "/a/admin")
       http({ "#{api}/a" => api_key_token(header_key) }, base: routes).get("#{api}/a/1")
 
@@ -550,7 +545,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
         .to eq([["#{api}/a/1", { "X-API-Key" => "k" }], ["#{api}/public", {}], ["#{api}/a/admin", {}]])
     end
 
-    it "46b: a chain that leaves the origin and comes back does not get the credential back" do
+    it "a chain that leaves the origin and comes back does not get the credential back" do
       routes = redirecting("#{api}/a/1" => "https://other.example/x", "https://other.example/x" => "#{api}/a/2")
       http({ "#{api}/a" => api_key_token(header_key) }, base: routes, allow_redirect: allow_all)
         .get("#{api}/a/1")
@@ -558,7 +553,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(routes.sent.map(&:headers)).to eq([{ "X-API-Key" => "k" }, {}, {}])
     end
 
-    it "46c: a hop without the credential does not get the caller's Authorization" do
+    it "a hop without the credential does not get the caller's Authorization" do
       routes = redirecting("#{api}/a/1" => "/public")
       http({ "#{api}/a" => api_key_token(header_key) }, base: routes)
         .get("#{api}/a/1", headers: { "Authorization" => "Bearer app", "Accept" => "*/*" })
@@ -567,7 +562,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
         .to eq([["#{api}/a/1", { "Accept" => "*/*", "X-API-Key" => "k" }], ["#{api}/public", { "Accept" => "*/*" }]])
     end
 
-    it "46d: a chain starting under no resource drops Authorization on every redirect hop" do
+    it "a chain starting under no resource drops Authorization on every redirect hop" do
       other = "https://other.example"
       routes = redirecting("#{other}/x" => "/y", "#{other}/y" => "/z")
       headers = { "Authorization" => ["Bearer app", "Bearer another"], "aUtHoRiZaTiOn" => "Bearer mixed",
@@ -579,7 +574,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
         .to eq([["#{other}/x", headers], ["#{other}/y", redirect_headers], ["#{other}/z", redirect_headers]])
     end
 
-    it "47: a placed query parameter is removed from Location before allow_redirect and the hop" do
+    it "a placed query parameter is removed from Location before allow_redirect and the hop" do
       calls = []
       spy = lambda do |from, to|
         calls << [from, to]
@@ -593,7 +588,7 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       expect(routes.sent.last.url).to eq("https://other.example/mcp?x=1")
     end
 
-    it "47: the same Location with the default allow_redirect is refused without the key" do
+    it "the same Location with the default allow_redirect is refused without the key" do
       routes = redirecting("#{api}/mcp?api_key=key-s3cr3t" => "https://other.example/mcp?api_key=key-s3cr3t&x=1")
       client = http({ api => api_key_token(query_key, key: "key-s3cr3t") }, base: routes)
 
@@ -637,28 +632,28 @@ RSpec.describe Keycardai::OAuth::AccessContext do
       end
     end
 
-    it "50: a hop with a dot segment is refused before it is sent" do
+    it "a hop with a dot segment is refused before it is sent" do
       routes = redirecting("#{api}/a" => "/a/%2e%2e/b")
 
       expect { http({ api => placement_token }, base: routes).get("#{api}/a") }.to refused("invalid_path")
       expect(routes.sent.map(&:url)).to eq(["#{api}/a"])
     end
 
-    it "51: the client sends the request and 10 hops, then raises too_many_redirects" do
+    it "the client sends the request and 10 hops, then raises too_many_redirects" do
       routes = redirecting("#{api}/a" => "/a")
 
       expect { http({ api => placement_token }, base: routes).get("#{api}/a") }.to refused("too_many_redirects")
       expect(routes.sent.size).to eq(11)
     end
 
-    it "52: the client works when other code calls it without the AccessContext" do
+    it "the client works when other code calls it without the AccessContext" do
       caller_code = ->(client) { client.get("#{api}/x") }
       caller_code.call(http({ api => placement_token }))
 
       expect(base.sent.first.headers).to eq("Authorization" => "Bearer k")
     end
 
-    describe "beyond the spec rows" do
+    describe "additional request cases" do
       it "turns a POST into a GET without a body on a 303" do
         routes = RecordingHTTPClient.new do |sent|
           sent.verb == "POST" ? RecordingHTTPClient.redirect("/done", status: 303) : RecordingHTTPClient.ok

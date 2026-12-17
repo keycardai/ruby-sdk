@@ -2,7 +2,6 @@
 
 require "tmpdir"
 
-# Conformance suite for keycard-sdk-spec specs/oauth-client/token-revocation.md.
 RSpec.describe Keycardai::OAuth do
   let(:issuer) { "https://zone.test" }
   let(:discovery_url) { "#{issuer}/.well-known/oauth-authorization-server" }
@@ -23,7 +22,7 @@ RSpec.describe Keycardai::OAuth do
     described_class.revoke_token(zone, token: "refresh-token", client_id: "public-id", **options, http_client: client)
   end
 
-  it "1: POSTs the token, client_id and default hint to the discovered endpoint without Basic auth" do
+  it "POSTs the token, client_id and default hint to the discovered endpoint without Basic auth" do
     revoke(timeout: 4)
 
     expect(http.requests).to eq([discovery_url, endpoint])
@@ -35,7 +34,7 @@ RSpec.describe Keycardai::OAuth do
     expect(call.headers).not_to have_key("Authorization")
   end
 
-  it "2: authenticates a client secret with HTTP Basic and omits client_id from the form" do
+  it "authenticates a client secret with HTTP Basic and omits client_id from the form" do
     revoke(client_id: "id:value", client_secret: "test-secret")
 
     call = http.calls.last
@@ -43,7 +42,7 @@ RSpec.describe Keycardai::OAuth do
     expect(call.params).to contain_exactly(%w[token refresh-token], %w[token_type_hint refresh_token])
   end
 
-  it "3: adds credential headers and form fields and signs the assertion for the issuer" do
+  it "adds credential headers and form fields and signs the assertion for the issuer" do
     Dir.mktmpdir do |dir|
       signer = described_class::WebIdentity.new(client_id: "web-client", storage_dir: dir)
       credential = Object.new
@@ -65,13 +64,13 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "4: sends an explicit token type hint unchanged" do
+  it "sends an explicit token type hint unchanged" do
     revoke(token_type_hint: "custom_token_hint")
 
     expect(http.calls.last.params.to_h.fetch("token_type_hint")).to eq("custom_token_hint")
   end
 
-  it "5: accepts HTTP 200 without parsing a body for known or unknown tokens" do
+  it "accepts HTTP 200 without parsing a body for known or unknown tokens" do
     non_json = FakeHTTPClient.new do |url|
       url == discovery_url ? json_response(document) : response.with(body: "not JSON")
     end
@@ -81,7 +80,7 @@ RSpec.describe Keycardai::OAuth do
     expect(revoke(client: non_json)).to be_nil
   end
 
-  it "5a: rejects HTTP 204" do
+  it "rejects HTTP 204" do
     client = FakeHTTPClient.new { |url| url == discovery_url ? json_response(document) : response.with(status: 204) }
 
     expect { revoke(client: client) }.to raise_error(described_class::HTTPError) do |error|
@@ -89,7 +88,7 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "6: requires the advertised revocation endpoint without falling back to a path" do
+  it "requires the advertised revocation endpoint without falling back to a path" do
     client = FakeHTTPClient.new { json_response({ "issuer" => issuer }) }
 
     expect { revoke(client: client) }.to raise_error(described_class::ConfigurationError) do |error|
@@ -98,7 +97,7 @@ RSpec.describe Keycardai::OAuth do
     expect(client.requests).to eq([discovery_url])
   end
 
-  it "7: preserves OAuth error data and classifies status before the OAuth code" do
+  it "preserves OAuth error data and classifies status before the OAuth code" do
     [[401, "invalid_client", false], [400, "invalid_grant", true], [400, "unsupported_token_type", true],
      [429, "invalid_client", true], [503, "invalid_client", true]].each do |status, code, retryable|
       client = FakeHTTPClient.new do |url|
@@ -118,7 +117,7 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "8: classifies transport failures and plain 5xx responses as retryable without retrying" do
+  it "classifies transport failures and plain 5xx responses as retryable without retrying" do
     [nil, 503, 429, 400].each do |status|
       client = FakeHTTPClient.new do |url|
         next json_response(document) if url == discovery_url
@@ -135,7 +134,7 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "9: rejects mutually exclusive or incapable credentials before any request" do
+  it "rejects mutually exclusive or incapable credentials before any request" do
     credential = described_class::ClientSecret.new("client-id", "client-secret")
     [{ credential: credential }, { credential: credential, client_id: nil, client_secret: "secret" },
      { credential: Object.new, client_id: nil }, { client_id: nil }].each do |options|
@@ -144,21 +143,21 @@ RSpec.describe Keycardai::OAuth do
     expect(http.requests).to be_empty
   end
 
-  it "10: uses pre-discovered metadata without making a discovery request" do
+  it "uses pre-discovered metadata without making a discovery request" do
     metadata = described_class::AuthorizationServerMetadata.new(issuer: issuer, revocation_endpoint: endpoint)
 
     expect(revoke(nil, metadata: metadata)).to be_nil
     expect(http.requests).to eq([endpoint])
   end
 
-  it "11: rejects empty or missing tokens without making a request" do
+  it "rejects empty or missing tokens without making a request" do
     expect { revoke(token: "") }.to raise_error(described_class::ConfigurationError)
     expect { described_class.revoke_token(issuer, client_id: "public-id", http_client: http) }
       .to raise_error(described_class::ConfigurationError)
     expect(http.requests).to be_empty
   end
 
-  it "12: classifies invalid_grant and unsupported_token_type according to the base retry table" do
+  it "classifies invalid_grant and unsupported_token_type according to the base retry table" do
     %w[invalid_grant unsupported_token_type].each do |code|
       expect { revoke(client: oauth_error_client(code)) }.to raise_error(described_class::OAuthError) do |error|
         expect(error).to be_retryable
@@ -166,15 +165,15 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "13: surfaces unsupported_token_type for an exchanged access token with act" do
+  it "surfaces unsupported_token_type for an exchanged access token with act" do
     expect_unsupported_token_type(unsigned_token({ "iss" => issuer, "sid" => "s-1", "act" => { "sub" => "agent" } }))
   end
 
-  it "14: surfaces unsupported_token_type for an access token without sid" do
+  it "surfaces unsupported_token_type for an access token without sid" do
     expect_unsupported_token_type(unsigned_token({ "iss" => issuer }))
   end
 
-  it "15: surfaces unsupported_token_type for a recognized JWT type from another issuer" do
+  it "surfaces unsupported_token_type for a recognized JWT type from another issuer" do
     expect_unsupported_token_type(unsigned_token({ "iss" => "https://other.test", "sid" => "s-1" }))
   end
 
@@ -205,7 +204,7 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "6b: rejects insecure or malformed revocation endpoints without sending credentials" do
+  it "rejects insecure or malformed revocation endpoints without sending credentials" do
     ["http://zone.test/revoke", "/revoke", "https://"].each do |url|
       metadata = described_class::AuthorizationServerMetadata.new(issuer: issuer, revocation_endpoint: url)
 
@@ -214,7 +213,7 @@ RSpec.describe Keycardai::OAuth do
     expect(http.requests).to be_empty
   end
 
-  it "6a: rejects a non-loopback HTTP issuer before fetching revocation metadata or posting" do
+  it "rejects a non-loopback HTTP issuer before fetching revocation metadata or posting" do
     metadata = described_class::AuthorizationServerMetadata.new(
       issuer: "http://zone.test", revocation_endpoint: endpoint
     )
@@ -228,7 +227,7 @@ RSpec.describe Keycardai::OAuth do
     context "with issuer #{loopback_issuer}" do
       let(:issuer) { loopback_issuer }
 
-      it "6c: sends the revocation request to the advertised loopback endpoint" do
+      it "sends the revocation request to the advertised loopback endpoint" do
         revoke
 
         expect(http.requests).to eq([discovery_url, endpoint])

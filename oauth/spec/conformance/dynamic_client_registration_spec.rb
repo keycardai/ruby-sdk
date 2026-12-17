@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-# Conformance suite for keycard-sdk-spec specs/oauth-client/dynamic-client-registration.md.
-# Each example maps to a row of the spec's Unit Tests table.
 RSpec.describe "Dynamic client registration" do
   let(:zone) { ZoneFixture.new }
   let(:registration_payload) do
@@ -24,7 +22,7 @@ RSpec.describe "Dynamic client registration" do
     http.calls.find { |call| call.url == zone.registration_url }
   end
 
-  it "1: sends named fields and additional_metadata, with named fields winning on conflict" do
+  it "sends named fields and additional_metadata, with named fields winning on conflict" do
     http = registration_http
     register(
       http,
@@ -45,7 +43,7 @@ RSpec.describe "Dynamic client registration" do
     expect(call.params).not_to have_key("redirect_uris")
   end
 
-  it "2: parses a 2xx registration response" do
+  it "parses a 2xx registration response" do
     response = register(registration_http, client_name: "My Tool")
 
     expect(response).to have_attributes(
@@ -59,14 +57,14 @@ RSpec.describe "Dynamic client registration" do
     expect(response["client_name"]).to eq("My Tool")
   end
 
-  it "3: rejects a response missing client_id" do
+  it "rejects a response missing client_id" do
     http = registration_http({ "client_name" => "My Tool" })
 
     expect { register(http, client_name: "My Tool") }
       .to raise_error(Keycardai::OAuth::ProtocolError) { |e| expect(e.code).to eq("invalid_response") }
   end
 
-  it "4: surfaces an OAuth error response as a typed error with its fields" do
+  it "surfaces an OAuth error response as a typed error with its fields" do
     http = registration_http({ "error" => "invalid_client_metadata", "error_description" => "bad redirect" },
                              status: 400)
 

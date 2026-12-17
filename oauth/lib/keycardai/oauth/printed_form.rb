@@ -6,8 +6,7 @@ module Keycardai
   module OAuth
     # Makes to_s and pp print the same text as inspect. A type that holds a
     # secret defines inspect to leave the secret out, then includes this so
-    # every printed form leaves it out (keycard-sdk-spec base.md, Printed
-    # forms). #to_h and the readers still return the values. Not public API.
+    # every printed form leaves it out. #to_h and the readers still return the values. Not public API.
     module PrintedForm
       # @return [String] the same text as inspect
       def to_s

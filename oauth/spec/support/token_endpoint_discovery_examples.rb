@@ -1,18 +1,14 @@
 # frozen_string_literal: true
 
-# Shared conformance examples for the token-endpoint discovery cache rows of
-# keycard-sdk-spec specs/oauth-client/token-exchange.md (rows 8-13) and
-# client-credentials.md (rows 7-12): base.md "Metadata failures are not
-# sticky". The including group defines `zone`, `token_payload`, `client(http,
-# **options)` and `request(client)` (one token request against the client).
-RSpec.shared_examples "token-endpoint discovery is not sticky" do |rows| # rubocop:disable Metrics/BlockLength
+# Discovery failures do not stick in the token endpoint cache.
+RSpec.shared_examples "token-endpoint discovery is not sticky" do # rubocop:disable Metrics/BlockLength
   def discovery_http(&metadata_handler)
     FakeHTTPClient.new do |url, _params|
       url == zone.metadata_url ? metadata_handler.call : json_response(token_payload)
     end
   end
 
-  it "#{rows[0]}: a network error during discovery paces later discovery calls" do
+  it "a network error during discovery paces later discovery calls" do
     attempts = 0
     now = Time.at(1_700_000_000)
     http = discovery_http do
@@ -31,7 +27,7 @@ RSpec.shared_examples "token-endpoint discovery is not sticky" do |rows| # ruboc
     expect(http.request_count(zone.metadata_url)).to eq(2)
   end
 
-  it "#{rows[1]}: a 404 from discovery is a typed HTTP error and the next call discovers again" do
+  it "a 404 from discovery is a typed HTTP error and the next call discovers again" do
     attempts = 0
     http = discovery_http do
       attempts += 1
@@ -45,7 +41,7 @@ RSpec.shared_examples "token-endpoint discovery is not sticky" do |rows| # ruboc
     expect(http.request_count(zone.metadata_url)).to eq(2)
   end
 
-  it "#{rows[2]}: a caller interrupted during discovery leaves nothing behind; the next call discovers again" do
+  it "a caller interrupted during discovery leaves nothing behind; the next call discovers again" do
     attempts = 0
     http = discovery_http do
       attempts += 1
@@ -60,7 +56,7 @@ RSpec.shared_examples "token-endpoint discovery is not sticky" do |rows| # ruboc
     expect(http.request_count(zone.metadata_url)).to eq(2)
   end
 
-  it "#{rows[3]}: concurrent cold-cache calls perform a single discovery request" do
+  it "concurrent cold-cache calls perform a single discovery request" do
     gate = Queue.new
     http = discovery_http do
       gate.pop
@@ -77,7 +73,7 @@ RSpec.shared_examples "token-endpoint discovery is not sticky" do |rows| # ruboc
     expect(http.request_count(zone.token_url)).to eq(4)
   end
 
-  it "#{rows[4]}: a call after discovery_ttl has elapsed discovers again" do
+  it "a call after discovery_ttl has elapsed discovers again" do
     now = Time.at(1_700_000_000)
     http = discovery_http { json_response(zone.metadata) }
     subject = client(http, discovery_ttl: 60, clock: -> { now })
@@ -92,7 +88,7 @@ RSpec.shared_examples "token-endpoint discovery is not sticky" do |rows| # ruboc
     expect(http.request_count(zone.metadata_url)).to eq(2)
   end
 
-  it "#{rows[5]}: metadata without token_endpoint is a typed invalid_metadata error, and is not cached" do
+  it "metadata without token_endpoint is a typed invalid_metadata error, and is not cached" do
     attempts = 0
     http = discovery_http do
       attempts += 1

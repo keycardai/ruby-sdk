@@ -2,10 +2,8 @@
 
 require "pp"
 
-# Conformance suite for keycard-sdk-spec specs/application-credentials/client-secret.md.
-# Each example maps to a row of the spec's Unit Tests table.
 RSpec.describe Keycardai::OAuth::ClientSecret do
-  it "9: prints the header name and leaves out the Basic authorization value" do
+  it "prints the header name and leaves out the Basic authorization value" do
     credential = described_class.new("cid", "csecret")
     auth = credential.client_authentication(issuer: "https://acme.test", endpoint: "https://acme.test/token")
     shown = '#<data Keycardai::OAuth::ClientAuthentication headers=["Authorization"], params=[]>'
@@ -13,20 +11,20 @@ RSpec.describe Keycardai::OAuth::ClientSecret do
     expect([auth.inspect, auth.to_s, auth.pretty_inspect]).to eq([shown, shown, "#{shown}\n"])
   end
 
-  it "1: a single-zone credential returns the Basic authorization header" do
+  it "a single-zone credential returns the Basic authorization header" do
     credential = described_class.new("cid", "csecret")
 
     expect(credential.authorization_header).to eq("Basic #{["cid:csecret"].pack("m0")}")
     expect(credential.multi_zone?).to be(false)
   end
 
-  it "2: an empty client_id or client_secret is a configuration error at construction" do
+  it "an empty client_id or client_secret is a configuration error at construction" do
     expect { described_class.new("", "csecret") }.to raise_error(Keycardai::OAuth::ConfigurationError)
     expect { described_class.new("cid", "") }.to raise_error(Keycardai::OAuth::ConfigurationError)
     expect { described_class.new("cid", nil) }.to raise_error(Keycardai::OAuth::ConfigurationError)
   end
 
-  it "3: a multi-zone credential resolves the configured zone's Basic header" do
+  it "a multi-zone credential resolves the configured zone's Basic header" do
     credential = described_class.new(
       "https://acme.test" => %w[cid_a secret_a],
       "https://beta.test" => %w[cid_b secret_b]
@@ -39,7 +37,7 @@ RSpec.describe Keycardai::OAuth::ClientSecret do
     expect(credential.issuers).to contain_exactly("https://acme.test", "https://beta.test")
   end
 
-  it "4: an operation for an unconfigured zone fails closed with no fallback" do
+  it "an operation for an unconfigured zone fails closed with no fallback" do
     credential = described_class.new("https://acme.test" => %w[cid_a secret_a])
 
     expect { credential.authorization_header(issuer: "https://unknown.test") }
@@ -50,11 +48,11 @@ RSpec.describe Keycardai::OAuth::ClientSecret do
       .to raise_error(Keycardai::OAuth::ConfigurationError)
   end
 
-  it "5: an empty multi-zone map is a configuration error at construction" do
+  it "an empty multi-zone map is a configuration error at construction" do
     expect { described_class.new({}) }.to raise_error(Keycardai::OAuth::ConfigurationError)
   end
 
-  it "6: the prepared token-exchange request uses the access-token type with no body credentials" do
+  it "the prepared token-exchange request uses the access-token type with no body credentials" do
     params = described_class.new("cid", "csecret").prepare_token_exchange_request(
       subject_token: "at_subject", resource: "https://api.acme.test"
     )
@@ -82,7 +80,7 @@ RSpec.describe Keycardai::OAuth::ClientSecret do
       },
       issuer: "https://beta.test/", basic: "cid_b:secret_b" }
   ].each do |example|
-    it "7: client authentication, #{example[:name]}, returns that zone's Basic header and no form fields" do
+    it "client authentication, #{example[:name]}, returns that zone's Basic header and no form fields" do
       auth = instance_exec(&example[:credential])
              .client_authentication(issuer: example[:issuer], endpoint: "#{example[:issuer]}/oauth/token")
 
@@ -96,7 +94,7 @@ RSpec.describe Keycardai::OAuth::ClientSecret do
     { issuer: "https://unknown.test", message: "no credentials configured for zone https://unknown.test" },
     { issuer: nil, message: "multi-zone ClientSecret requires an issuer to resolve credentials" }
   ].each do |example|
-    it "7: multi-zone client authentication for issuer #{example[:issuer].inspect} fails closed" do
+    it "multi-zone client authentication for issuer #{example[:issuer].inspect} fails closed" do
       credential = described_class.new("https://acme.test" => %w[cid_a secret_a])
 
       expect { credential.client_authentication(issuer: example[:issuer], endpoint: "https://acme.test/oauth/token") }
@@ -104,7 +102,7 @@ RSpec.describe Keycardai::OAuth::ClientSecret do
     end
   end
 
-  describe "8: HTTP Basic percent-encodes the client_id and client_secret (spec-version 3)" do
+  describe "HTTP Basic percent-encodes the client_id and client_secret" do
     let(:zone) { ZoneFixture.new }
     # The percent-encoded id and secret, base64-encoded by the test helper so
     # the test does not share the encoder under test.

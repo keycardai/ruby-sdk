@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
-# Conformance suite for keycard-sdk-spec specs/delegated-access/grant-decorator.md.
-# Each example maps to a row of the spec's Unit Tests table (row 3 follows the
-# fail-fast 401 contract Python and TS converged on via ECO-79).
+# A grant fails with 401 before exchange when no verified token is available (ECO-79).
 RSpec.describe "Grant decorator" do
   let(:zone) { MiniZone.new }
   let(:probe) { ProbeApp.new }
@@ -24,7 +22,7 @@ RSpec.describe "Grant decorator" do
     rack_env.merge(Keycardai::MCP::ENV_AUTH_INFO => access_token(token: "at_caller"))
   end
 
-  it "1: two successful exchanges expose a token per resource with no errors" do
+  it "two successful exchanges expose a token per resource with no errors" do
     middleware = provider(zone_http).grant(%w[https://a.test https://b.test]).new(probe)
 
     status, = middleware.call(authenticated_env)
@@ -36,7 +34,7 @@ RSpec.describe "Grant decorator" do
     expect(context.access("https://b.test").access_token).to eq("at_https://b.test")
   end
 
-  it "2: a failing resource records an error while the handler still runs" do
+  it "a failing resource records an error while the handler still runs" do
     http = zone_http do |params|
       if params["resource"] == "https://bad.test"
         http_json({ "error" => "invalid_target" }, status: 400)
@@ -55,7 +53,7 @@ RSpec.describe "Grant decorator" do
     expect(context.resource_error("https://bad.test")).to be_a(Keycardai::OAuth::OAuthError)
   end
 
-  it "3: an unauthenticated request is rejected 401 fail-fast and the handler does not run" do
+  it "an unauthenticated request is rejected 401 fail-fast and the handler does not run" do
     middleware = provider(zone_http).grant("https://a.test").new(probe)
 
     status, headers, = middleware.call(rack_env)
@@ -65,7 +63,7 @@ RSpec.describe "Grant decorator" do
     expect(probe.ran?).to be(false)
   end
 
-  it "4: a user_identifier turns the exchange into a substitute-user impersonation" do
+  it "a user_identifier turns the exchange into a substitute-user impersonation" do
     http = zone_http
     resolver = ->(env) { env["HTTP_X_USER"] }
     middleware = provider(http).grant("https://a.test", user_identifier: resolver).new(probe)
@@ -82,7 +80,7 @@ RSpec.describe "Grant decorator" do
     expect(payload).to eq("sub" => "usr_777")
   end
 
-  it "5: stacked grants union their resources into one merged AccessContext" do
+  it "stacked grants union their resources into one merged AccessContext" do
     shared = provider(zone_http)
     inner = shared.grant("https://b.test").new(probe)
     outer = shared.grant("https://a.test", request_scopes: "read").new(inner)

@@ -3,10 +3,6 @@
 require "socket"
 require "tmpdir"
 
-# Conformance suite for keycard-sdk-spec specs/application-credentials/workload-identity.md.
-# Each example maps to a row of the spec's Unit Tests table. Row 10 (the
-# deprecated EKS constructor alias) has no Ruby mapping: this SDK is new and
-# ships no deprecated surface; FileTokenSource covers the EKS contract.
 RSpec.describe Keycardai::OAuth::WorkloadIdentity do
   # A minimal typed source for driving the credential.
   let(:rotating_source_class) do
@@ -31,7 +27,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
     credential.prepare_token_exchange_request(subject_token: "at_subject", **options)
   end
 
-  it "1: prepares a jwt-bearer exchange with the source's token and no Basic credentials" do
+  it "prepares a jwt-bearer exchange with the source's token and no Basic credentials" do
     credential = described_class.new(source: rotating_source_class.new("platform-token"))
 
     params = prepare(credential, resource: "https://api.acme.test")
@@ -46,7 +42,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
     expect(credential.authorization_header).to be_nil
   end
 
-  it "2: does not cache; a changed source token is used on the next request" do
+  it "does not cache; a changed source token is used on the next request" do
     source = rotating_source_class.new("token-1")
     credential = described_class.new(source: source)
 
@@ -55,7 +51,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
     expect(prepare(credential)["client_assertion"]).to eq("token-2")
   end
 
-  it "3: a source failure surfaces WorkloadIdentityRuntimeError with the source id and cause" do
+  it "a source failure surfaces WorkloadIdentityRuntimeError with the source id and cause" do
     failing = Class.new do
       def identity_token
         raise IOError, "disk on fire"
@@ -70,14 +66,14 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
       }
   end
 
-  it "4: accepts a bare callable as the source" do
+  it "accepts a bare callable as the source" do
     credential = described_class.new(source: -> { "lambda-token" })
 
     expect(prepare(credential)["client_assertion"]).to eq("lambda-token")
   end
 
   [nil, Keycardai::OAuth::HTTPError.new("rate limited", status: 429)].each do |http_error|
-    it "23: preserves the plain custom error without inferring retryability (#{http_error&.status.inspect})" do
+    it "preserves the plain custom error without inferring retryability (#{http_error&.status.inspect})" do
       failure = StandardError.new("source unavailable")
       source = rotating_source_class.new("unused")
       allow(source).to receive(:identity_token) { raise failure, cause: http_error }
@@ -90,7 +86,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
     end
   end
 
-  it "24: preserves an explicitly marked custom error" do
+  it "preserves an explicitly marked custom error" do
     cause = IOError.new("source unavailable")
     marked = Keycardai::OAuth::WorkloadIdentityRuntimeError.new("transient", source: "test-source", retryable: true)
     credential = described_class.new(source: -> { raise marked, cause: cause })
@@ -102,7 +98,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
     }
   end
 
-  it "4a: sends client_id as a form parameter when configured, and omits it otherwise" do
+  it "sends client_id as a form parameter when configured, and omits it otherwise" do
     with_id = described_class.new(source: rotating_source_class.new("t"), client_id: "app_123")
     without_id = described_class.new(source: rotating_source_class.new("t"))
 
@@ -111,17 +107,17 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
   end
 
   [
-    { row: "4b", name: "with client_id", client_id: "app_123",
+    { name: "with client_id", client_id: "app_123",
       params: { "client_id" => "app_123", "client_assertion" => "platform-token",
                 "client_assertion_type" => "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" } },
-    { row: "4b", name: "without client_id", client_id: nil,
+    { name: "without client_id", client_id: nil,
       params: { "client_assertion" => "platform-token",
                 "client_assertion_type" => "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" } },
-    { row: "4c", name: "with a source token that is not a JWT", client_id: nil, token: "opaque value",
+    { name: "with a source token that is not a JWT", client_id: nil, token: "opaque value",
       params: { "client_assertion" => "opaque value",
                 "client_assertion_type" => "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" } }
   ].each do |example|
-    it "#{example[:row]}: client authentication #{example[:name]} returns form fields only" do
+    it "client authentication #{example[:name]} returns form fields only" do
       source = rotating_source_class.new(example.fetch(:token, "platform-token"))
       credential = described_class.new(source: source, client_id: example[:client_id])
 
@@ -132,7 +128,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
   end
 
   [nil, ""].each do |client_id|
-    it "4d: check_client_authentication with client_id #{client_id.inspect} is a configuration error" do
+    it "check_client_authentication with client_id #{client_id.inspect} is a configuration error" do
       credential = described_class.new(source: -> { raise "source called" }, client_id: client_id)
 
       expect { credential.check_client_authentication }
@@ -142,13 +138,13 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
     end
   end
 
-  it "4d: check_client_authentication passes with a client_id" do
+  it "check_client_authentication passes with a client_id" do
     credential = described_class.new(source: -> { raise "source called" }, client_id: "acr_123")
 
     expect { credential.check_client_authentication }.not_to raise_error
   end
 
-  it "4e: token exchange without client_id is not checked and sends the assertion only" do
+  it "token exchange without client_id is not checked and sends the assertion only" do
     zone = ZoneFixture.new
     http = FakeHTTPClient.new do |url, _params|
       if url == zone.metadata_url
@@ -167,7 +163,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
     expect(params).not_to have_key("client_id")
   end
 
-  it "4f: exposes a read-only client_id without calling the token source" do
+  it "exposes a read-only client_id without calling the token source" do
     source = -> { raise "source called" }
     configured = described_class.new(source: source, client_id: "acr_123")
     unconfigured = described_class.new(source: source)
@@ -196,7 +192,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
       end
     end
 
-    it "5: uses an explicit token_file_path and validates it at construction" do
+    it "uses an explicit token_file_path and validates it at construction" do
       Dir.mktmpdir do |dir|
         path = File.join(dir, "token")
         File.write(path, "file-token\n")
@@ -209,7 +205,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
       end
     end
 
-    it "5: rejects a token file with invalid encoding at construction" do
+    it "rejects a token file with invalid encoding at construction" do
       Dir.mktmpdir do |dir|
         path = File.join(dir, "token")
         File.binwrite(path, "\xFF")
@@ -219,7 +215,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
       end
     end
 
-    it "6: discovers the path from the first set env var, env_var_name first when given" do
+    it "discovers the path from the first set env var, env_var_name first when given" do
       Dir.mktmpdir do |dir|
         aws_path = File.join(dir, "aws-token")
         custom_path = File.join(dir, "custom-token")
@@ -237,7 +233,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
       end
     end
 
-    it "7: no explicit path and no discovery env var is a configuration error" do
+    it "no explicit path and no discovery env var is a configuration error" do
       expect { described_class.new(env: {}) }
         .to raise_error(Keycardai::OAuth::WorkloadIdentityConfigurationError) { |e| expect(e.source).to eq("file") }
     end
@@ -245,7 +241,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
 
   describe Keycardai::OAuth::GCPMetadataTokenSource do
     ["", '{"error":"invalid_client"}'].each do |body|
-      it "20: classifies the GCP 429 independently of the body (#{body.inspect})" do
+      it "classifies the GCP 429 independently of the body (#{body.inspect})" do
         http = FakeHTTPClient.new { |_url| Keycardai::OAuth::HTTP::Response.new(status: 429, headers: {}, body: body) }
         source = described_class.new(audience: "aud", http_client: http)
         expect { source.identity_token }.to raise_error(Keycardai::OAuth::WorkloadIdentityRuntimeError) { |e|
@@ -255,7 +251,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
       end
     end
 
-    it "8: fetches with the identity path, audience, format=full, and Metadata-Flavor header" do
+    it "fetches with the identity path, audience, format=full, and Metadata-Flavor header" do
       http = FakeHTTPClient.new { |_url| Keycardai::OAuth::HTTP::Response.new(status: 200, headers: {}, body: "gcp-token") }
       source = described_class.new(audience: "https://acme.test", metadata_url: "http://metadata.test",
                                    http_client: http)
@@ -295,7 +291,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
 
   describe Keycardai::OAuth::FlyTokenSource do
     ["", '{"error":"invalid_client"}'].each do |body|
-      it "20: classifies the Fly 429 independently of the body (#{body.inspect})" do
+      it "classifies the Fly 429 independently of the body (#{body.inspect})" do
         source = described_class.new
         allow(source).to receive(:post_over_socket).and_return([429, body])
         expect { source.identity_token }.to raise_error(Keycardai::OAuth::WorkloadIdentityRuntimeError) { |e|
@@ -305,7 +301,7 @@ RSpec.describe Keycardai::OAuth::WorkloadIdentity do
       end
     end
 
-    it "9: POSTs {\"aud\": audience} over the overridden Unix socket path" do
+    it "POSTs {\"aud\": audience} over the overridden Unix socket path" do
       Dir.mktmpdir do |dir|
         socket_path = File.join(dir, "fly.sock")
         received = nil

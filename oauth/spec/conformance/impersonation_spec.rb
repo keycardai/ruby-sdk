@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-# Conformance suite for keycard-sdk-spec specs/delegated-access/impersonation.md.
-# Each example maps to a row of the spec's Unit Tests table.
 RSpec.describe "Impersonation" do
   let(:zone) { ZoneFixture.new }
   let(:token_payload) { { "access_token" => "at_impersonated", "token_type" => "Bearer" } }
@@ -22,7 +20,7 @@ RSpec.describe "Impersonation" do
     http.calls.find { |call| call.url == zone.token_url }
   end
 
-  it "1: sends a substitute-user subject token naming the user, with no actor_token fields" do
+  it "sends a substitute-user subject token naming the user, with no actor_token fields" do
     http = token_http
     response = client(http).impersonate(user_identifier: "usr_123", resource: "https://api.acme.test")
 
@@ -42,28 +40,28 @@ RSpec.describe "Impersonation" do
     expect(response.access_token).to eq("at_impersonated")
   end
 
-  it "2: an unknown user_identifier surfaces invalid_grant" do
+  it "an unknown user_identifier surfaces invalid_grant" do
     http = token_http({ "error" => "invalid_grant" }, status: 400)
 
     expect { client(http).impersonate(user_identifier: "usr_unknown", resource: "https://api.acme.test") }
       .to raise_error(Keycardai::OAuth::OAuthError) { |e| expect(e.error).to eq("invalid_grant") }
   end
 
-  it "3: a client without impersonation permission surfaces unauthorized_client" do
+  it "a client without impersonation permission surfaces unauthorized_client" do
     http = token_http({ "error" => "unauthorized_client" }, status: 400)
 
     expect { client(http).impersonate(user_identifier: "usr_123", resource: "https://api.acme.test") }
       .to raise_error(Keycardai::OAuth::OAuthError) { |e| expect(e.error).to eq("unauthorized_client") }
   end
 
-  it "4: omitting resource is a client-side validation error" do
+  it "omitting resource is a client-side validation error" do
     expect { client(token_http).impersonate(user_identifier: "usr_123", resource: "") }
       .to raise_error(ArgumentError, /resource/)
     expect { client(token_http).impersonate(user_identifier: "usr_123") }
       .to raise_error(ArgumentError)
   end
 
-  it "5: omitting scope sends no scope field, leaving server-default scopes" do
+  it "omitting scope sends no scope field, leaving server-default scopes" do
     http = token_http
     response = client(http).impersonate(user_identifier: "usr_123", resource: "https://api.acme.test")
 

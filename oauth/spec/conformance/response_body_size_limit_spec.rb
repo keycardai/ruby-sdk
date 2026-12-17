@@ -5,7 +5,7 @@ require "socket"
 require "stringio"
 require "zlib"
 
-RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
+RSpec.describe "Response body size limit" do
   let(:limit) { Keycardai::OAuth::MAX_RESPONSE_BODY_BYTES }
 
   def gzip(data)
@@ -66,7 +66,7 @@ RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
     thread&.kill
   end
 
-  it "1: rejects a gzip token response that inflates above 1 MiB with invalid_response" do
+  it "rejects a gzip token response that inflates above 1 MiB with invalid_response" do
     compressed = gzip(make_token_json(1024))
     expect(compressed.bytesize).to be < limit
     issuer_ref = nil
@@ -91,7 +91,7 @@ RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
     end
   end
 
-  it "1: accepts an exact 1 MiB decoded response and rejects 1 MiB + 1 byte" do
+  it "accepts an exact 1 MiB decoded response and rejects 1 MiB + 1 byte" do
     exact = make_token_json(0)
     over = make_token_json(1)
     send_over = false
@@ -115,7 +115,7 @@ RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
     end
   end
 
-  it "1a: does not negatively cache oversized discovery responses on 200, 429, or 503 and maps JWKS overflows" do
+  it "does not negatively cache oversized discovery responses on 200, 429, or 503 and maps JWKS overflows" do
     [200, 429, 503].each do |status|
       calls = 0
       fail_first = true
@@ -163,7 +163,7 @@ RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
   end
 
   [429, 503].product([5, 120]).each do |status, seconds|
-    it "1a: honors Retry-After of #{seconds} seconds on oversized HTTP #{status}, capped at 60 seconds" do
+    it "honors Retry-After of #{seconds} seconds on oversized HTTP #{status}, capped at 60 seconds" do
       clock = FakeClock.new
       header = seconds == 5 ? (clock.call + seconds).httpdate : seconds.to_s
       calls = 0
@@ -199,7 +199,7 @@ RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
     end
   end
 
-  it "1c: rejects a 400 token response with an oversized body as non-retryable invalid_response" do
+  it "rejects a 400 token response with an oversized body as non-retryable invalid_response" do
     prefix = '{"error":"invalid_grant","error_description":"'
     suffix = '"}'
     oversized_err = "#{prefix}#{"x" * (limit - prefix.bytesize - suffix.bytesize + 256)}#{suffix}"
@@ -224,7 +224,7 @@ RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
     end
   end
 
-  it "1b: wraps oversized 429 and 503 device poll responses in DevicePollError without doubling the interval" do
+  it "wraps oversized 429 and 503 device poll responses in DevicePollError without doubling the interval" do
     [429, 503].each do |status|
       poll_num = 0
       handler = lambda do |_path|
@@ -268,7 +268,7 @@ RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
     end
   end
 
-  it "36: rejects oversized device poll responses on 200, 400, 429, and 503" do
+  it "rejects oversized device poll responses on 200, 400, 429, and 503" do
     [200, 400, 429, 503].each do |status|
       handler = ->(_path) { [status, { "Content-Type" => "application/json" }, make_token_json(512)] }
       with_http_server(handler) do |url|
@@ -295,7 +295,7 @@ RSpec.describe "Response body size limit (base.md & device-authorization.md)" do
     end
   end
 
-  it "36: wait_for_token raises invalid_response for an oversized 200 or 400 without polling again" do
+  it "wait_for_token raises invalid_response for an oversized 200 or 400 without polling again" do
     [200, 400].each do |status|
       polls = 0
       handler = lambda do |_path|

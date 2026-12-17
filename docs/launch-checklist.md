@@ -4,7 +4,7 @@ Ordered so that every step's prerequisites are already true when you reach it.
 Linear tickets in brackets; items marked **(no ticket)** are gaps worth filing.
 
 Verified state as of 2026-08-18: 16 PRs merged, main green on Ruby 3.2/3.4/4.0,
-158 spec-mapped conformance examples, 12/12 live rows against a real zone. See
+158 conformance examples, 12/12 live scenarios against a real zone. See
 [conformance-report.md](conformance-report.md).
 
 ## 0. Start immediately, because it has external lead time (no ticket)
@@ -183,33 +183,14 @@ Then verify from the registry rather than the checkout: a clean `gem install` of
 each, and both examples running against published artifacts, which means
 swapping the `examples/*/Gemfile` `path:` sources for version constraints.
 
-## 6. Docs and spec [ECO-285, ECO-284]
+## 6. Documentation [ECO-285, ECO-284]
 
 Per-gem quickstarts, YARD rendered, preview notices on READMEs and the gem
-registry only, no svc-docs sweep while in closed alpha. Then `context/ruby.md`
-in keycard-sdk-spec from [idiom-profile.md](idiom-profile.md), and the Ruby
-package column on each capability spec, `keycardai-oauth` first.
+registry only, no svc-docs sweep while in closed alpha.
 
-## 7. Findings back to the spec (no ticket)
+## 7. Live-zone findings
 
-The four findings in the conformance report are the most transferable output of
-this build, and none is Ruby-specific:
-
-1. `impersonation.md` requires an `act` chain no live zone issues, root-caused
-   to `svc-sts` populating actor info only from an explicit `actor_token`. Owned
-   by another team; either the spec relaxes or the service emits the claim.
-2. Unwritten in any spec: re-exchanging a zone-issued access token requires the
-   calling client to own the resource named in that token's `aud`. `svc-sts`
-   compares `resource.application_id` against the authenticated client and
-   rejects a mismatch with `invalid_grant`. It governs whether onward
-   delegation works at all.
-
-   Two earlier readings of the same refusal were wrong and are retracted: a
-   zone does emit `invalid_target` for an unregistered target resource as the
-   spec says, and the check is not an impersonation-specific anti-laundering
-   rule.
-4. `jwt-signing-and-verification.md` contradicts its own Divergences table
-   twice, on the `clock_skew` default and the required-claim set.
+See [the conformance report](conformance-report.md#live-zone-findings) for the observed behavior and its effect on delegation.
 
 ## 8. Templates entry (DONE)
 

@@ -2,14 +2,7 @@
 
 require "tmpdir"
 
-# Conformance suite for keycard-sdk-spec
-# specs/oauth-client/authorization-code-pkce.md at spec-version 11. Each example
-# maps to a row of the spec's Unit Tests table. Rows 8 to 11,
-# 19, and 22 belong to the two-call web-app flow, which this gem does not ship;
-# rows 12 to 14 are pinned on the building blocks that flow composes. Row 15 is
-# the refresh step, hosted as refresh_authorization. Row 16 is refresh with a
-# credential (spec-version 5). Rows 17, 18, 20, and 21 are the code exchange
-# with a credential (spec-version 6).
+# Ruby exposes the building blocks for authorization code with PKCE, not the two-call web flow.
 RSpec.describe "Authorization code with PKCE" do
   let(:zone) { ZoneFixture.new }
   let(:token_payload) { { "access_token" => "at_user", "token_type" => "Bearer" } }
@@ -35,7 +28,7 @@ RSpec.describe "Authorization code with PKCE" do
     ["omitted", "", {}, []],
     ["inherited", "?scope=openid%20offline_access", {}, ["openid offline_access"]]
   ].each do |name, query, options, expected|
-    it "36: sends or preserves #{name} scope for authorize and authenticate" do
+    it "sends or preserves #{name} scope for authorize and authenticate" do
       endpoint = "#{zone.issuer}/oauth/authorize#{query}"
       direct = Keycardai::OAuth.build_authorize_url(
         endpoint, client_id: "cid", redirect_uri: "http://127.0.0.1/callback", code_challenge: "challenge", **options
@@ -67,7 +60,7 @@ RSpec.describe "Authorization code with PKCE" do
     ["foreground scope with a refresh token", { "scope" => "openid", "refresh_token" => "rt" }, ["openid"]],
     ["no scope with a refresh token", { "refresh_token" => "rt" }, nil]
   ].each do |name, fields, expected|
-    it "36: reports #{name} from the token response" do
+    it "reports #{name} from the token response" do
       result = exchange(token_http(token_payload.merge(fields)), client_id: "cid")
 
       expect(result.scope).to eq(expected)
@@ -75,7 +68,7 @@ RSpec.describe "Authorization code with PKCE" do
     end
   end
 
-  it "1: generates a 43-128 character unreserved-character verifier" do
+  it "generates a 43-128 character unreserved-character verifier" do
     default_verifier = Keycardai::OAuth::PKCE.generate_code_verifier
     shortest = Keycardai::OAuth::PKCE.generate_code_verifier(length: 43)
 
@@ -86,7 +79,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect { Keycardai::OAuth::PKCE.generate_code_verifier(length: 129) }.to raise_error(ArgumentError)
   end
 
-  it "2: derives the S256 challenge as BASE64URL(SHA-256(verifier))" do
+  it "derives the S256 challenge as BASE64URL(SHA-256(verifier))" do
     # Test vector from RFC 7636 appendix B.
     verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 
@@ -96,7 +89,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(Keycardai::OAuth::PKCE.generate_code_challenge(verifier, method: "plain")).to eq(verifier)
   end
 
-  it "3: builds the authorize URL with the PKCE and scope parameters" do
+  it "builds the authorize URL with the PKCE and scope parameters" do
     pair = Keycardai::OAuth::PKCE.generate_pair
     url = Keycardai::OAuth.build_authorize_url(
       "#{zone.issuer}/oauth/authorize",
@@ -119,7 +112,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(URI.decode_www_form(uri.query).map(&:first)).not_to include("resource")
   end
 
-  it "3a: preserves endpoint parameters and replaces inherited SDK parameters" do
+  it "preserves endpoint parameters and replaces inherited SDK parameters" do
     url = Keycardai::OAuth.build_authorize_url(
       "https://as.example/authorize?tenant=acme&client_id=x&client%5Fid=y",
       client_id: "sdk-client", redirect_uri: "https://app.example.com/callback", code_challenge: "challenge"
@@ -130,7 +123,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(params.values.map(&:length)).to all(eq(1))
   end
 
-  it "3b: replaces inherited resources with distinct SDK resources in order" do
+  it "replaces inherited resources with distinct SDK resources in order" do
     endpoint = "https://as.example/authorize?resource=https://old"
     options = { client_id: "sdk-client", redirect_uri: "https://app.example.com/callback", code_challenge: "challenge" }
 
@@ -141,7 +134,7 @@ RSpec.describe "Authorization code with PKCE" do
     end
   end
 
-  it "4: exchanges a code with grant_type, code, code_verifier, and redirect_uri in the body" do
+  it "exchanges a code with grant_type, code, code_verifier, and redirect_uri in the body" do
     http = token_http
     response = exchange(http)
 
@@ -154,7 +147,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(response.access_token).to eq("at_user")
   end
 
-  it "5: a public client sends client_id in the body with no Basic header" do
+  it "a public client sends client_id in the body with no Basic header" do
     http = token_http
     exchange(http, client_id: "cid")
 
@@ -163,7 +156,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(call.headers).not_to have_key("Authorization")
   end
 
-  it "6: a confidential client authenticates with HTTP Basic and omits client_id from the body" do
+  it "a confidential client authenticates with HTTP Basic and omits client_id from the body" do
     http = token_http
     exchange(http, client_id: "cid", client_secret: "csecret")
 
@@ -172,7 +165,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(call.params).not_to have_key("client_id")
   end
 
-  it "7: surfaces an OAuth error response as a typed error with its fields" do
+  it "surfaces an OAuth error response as a typed error with its fields" do
     http = token_http({ "error" => "invalid_grant", "error_description" => "code already used" }, status: 400)
 
     expect { exchange(http) }
@@ -182,7 +175,7 @@ RSpec.describe "Authorization code with PKCE" do
       }
   end
 
-  it "12: builds the authorize URL with one resource parameter per resources entry" do
+  it "builds the authorize URL with one resource parameter per resources entry" do
     pair = Keycardai::OAuth::PKCE.generate_pair
     resources = ["https://api.acme.test", "https://files.acme.test"]
     url = Keycardai::OAuth.build_authorize_url(
@@ -196,7 +189,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(pairs.filter_map { |name, value| value if name == "resource" }).to eq(resources)
   end
 
-  it "13: rejects the removed single-resource argument on the authorize URL builder" do
+  it "rejects the removed single-resource argument on the authorize URL builder" do
     pair = Keycardai::OAuth::PKCE.generate_pair
 
     expect do
@@ -209,7 +202,7 @@ RSpec.describe "Authorization code with PKCE" do
     end.to raise_error(ArgumentError, /resource/)
   end
 
-  it "14: the code exchange sends no resource parameter and takes none" do
+  it "the code exchange sends no resource parameter and takes none" do
     http = token_http
     exchange(http)
 
@@ -222,7 +215,7 @@ RSpec.describe "Authorization code with PKCE" do
       .to raise_error(Keycardai::OAuth::ConfigurationError)
   end
 
-  it "17: a code exchange with a credential sends its headers and form fields, and no subject_token_type" do
+  it "a code exchange with a credential sends its headers and form fields, and no subject_token_type" do
     credential = Keycardai::OAuth::ClientSecret.new("cid", "csecret")
     http = token_http
     exchange(http, credential: credential)
@@ -248,7 +241,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(call.headers).not_to have_key("Authorization")
   end
 
-  it "18: a credential with client_id or client_secret, or without client authentication, fails before any request" do
+  it "a credential with client_id or client_secret, or without client authentication, fails before any request" do
     credential = Keycardai::OAuth::ClientSecret.new("cid", "csecret")
     no_client_auth = Object.new
     http = token_http
@@ -262,7 +255,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(http.calls).to be_empty
   end
 
-  it "20: a code exchange with a WebIdentity credential carries its assertion with aud = token_endpoint" do
+  it "a code exchange with a WebIdentity credential carries its assertion with aud = token_endpoint" do
     Dir.mktmpdir do |dir|
       credential = Keycardai::OAuth::WebIdentity.new(client_id: "client_abc", key_id: "k", storage_dir: dir)
       http = token_http
@@ -275,7 +268,7 @@ RSpec.describe "Authorization code with PKCE" do
     end
   end
 
-  it "21: a failing client authentication raises the credential's error and sends no token request" do
+  it "a failing client authentication raises the credential's error and sends no token request" do
     credential = Keycardai::OAuth::WorkloadIdentity.new(source: -> { raise IOError, "no token" }, client_id: "acr_123")
     http = token_http
 
@@ -294,7 +287,7 @@ RSpec.describe "Authorization code with PKCE" do
     ["empty scopes", { scopes: [] }, "offline_access", []],
     ["omitted scopes", {}, "offline_access", []]
   ].each do |name, options, prior_scope, expected|
-    it "37: refreshes with #{name} and leaves missing response scope unset" do
+    it "refreshes with #{name} and leaves missing response scope unset" do
       http = FakeHTTPClient.new do |url, params|
         if url == zone.metadata_url
           json_response(zone.metadata)
@@ -316,7 +309,7 @@ RSpec.describe "Authorization code with PKCE" do
     end
   end
 
-  it "15: sends one resource parameter per entry and space-joins scopes" do
+  it "sends one resource parameter per entry and space-joins scopes" do
     http = token_http
     refresh(http, resources: ["https://a.acme.test", "https://b.acme.test"], scopes: %w[read write])
 
@@ -325,7 +318,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(params.to_h["scope"]).to eq("read write")
   end
 
-  it "15: returns the rotated refresh token, nil when the server kept the old one" do
+  it "returns the rotated refresh token, nil when the server kept the old one" do
     rotated = refresh(token_http({ "access_token" => "at2", "token_type" => "Bearer", "refresh_token" => "rt2" }))
     expect(rotated.access_token).to eq("at2")
     expect(rotated.refresh_token).to eq("rt2")
@@ -333,7 +326,7 @@ RSpec.describe "Authorization code with PKCE" do
     expect(refresh(token_http).refresh_token).to be_nil
   end
 
-  it "15: invalid_grant is an OAuthError with the code" do
+  it "invalid_grant is an OAuthError with the code" do
     http = token_http({ "error" => "invalid_grant", "error_description" => "expired" }, status: 400)
 
     expect { refresh(http) }.to raise_error(Keycardai::OAuth::OAuthError) { |e|
@@ -364,32 +357,32 @@ RSpec.describe "Authorization code with PKCE" do
   # Each way to authenticate a refresh, with the exact form fields and
   # headers it sends. No row sends subject_token_type.
   [
-    { row: "15", name: "a public client_id",
+    { name: "a public client_id",
       options: -> { { client_id: "cid" } },
       params: base_params + [%w[client_id cid]],
       headers: { "Accept" => "application/json" } },
-    { row: "15", name: "a client_id and client_secret",
+    { name: "a client_id and client_secret",
       options: -> { { client_id: "cid", client_secret: "csecret" } },
       params: base_params,
       headers: { "Accept" => "application/json", "Authorization" => "Basic #{["cid:csecret"].pack("m0")}" } },
-    { row: "16", name: "a credential with a header and form fields",
+    { name: "a credential with a header and form fields",
       options: -> { { credential: recording_credential.new } },
       params: base_params + [%w[client_assertion assertion]],
       headers: { "Accept" => "application/json", "X-Client-Auth" => "header" },
       calls: [["https://acme.test", "https://acme.test/oauth/token"]] },
-    { row: "16", name: "a WorkloadIdentity credential",
+    { name: "a WorkloadIdentity credential",
       options: lambda {
         { credential: Keycardai::OAuth::WorkloadIdentity.new(source: -> { "platform-token" }, client_id: "acr_123") }
       },
       params: base_params + [%w[client_id acr_123], %w[client_assertion platform-token],
                              ["client_assertion_type", jwt_bearer]],
       headers: { "Accept" => "application/json" } },
-    { row: "16", name: "a ClientSecret credential",
+    { name: "a ClientSecret credential",
       options: -> { { credential: Keycardai::OAuth::ClientSecret.new("cid", "csecret") } },
       params: base_params,
       headers: { "Accept" => "application/json", "Authorization" => "Basic #{["cid:csecret"].pack("m0")}" } }
   ].each do |example|
-    it "#{example[:row]}: refresh with #{example[:name]} and one resource sends that client authentication only" do
+    it "refresh with #{example[:name]} and one resource sends that client authentication only" do
       http = token_http
       options = example[:options].call
       Keycardai::OAuth.refresh_authorization(zone.issuer, refresh_token: "rt1", resources: ["https://a.acme.test"],
@@ -402,7 +395,7 @@ RSpec.describe "Authorization code with PKCE" do
     end
   end
 
-  it "16: refresh with a WebIdentity credential signs an assertion with aud = token_endpoint" do
+  it "refresh with a WebIdentity credential signs an assertion with aud = token_endpoint" do
     Dir.mktmpdir do |dir|
       http = token_http
       credential = Keycardai::OAuth::WebIdentity.new(client_id: "cid", key_id: "refresh-key", storage_dir: dir)
@@ -445,7 +438,7 @@ RSpec.describe "Authorization code with PKCE" do
       options: { client_secret: "csecret" },
       message: "pass a credential or a client_id" }
   ].each do |example|
-    it "16: #{example[:name]} is a configuration error before any request" do
+    it "#{example[:name]} is a configuration error before any request" do
       http = token_http
 
       expect do
@@ -456,7 +449,7 @@ RSpec.describe "Authorization code with PKCE" do
     end
   end
 
-  it "15: a 5xx with no OAuth body raises HTTPError" do
+  it "a 5xx with no OAuth body raises HTTPError" do
     http = token_http({}, status: 503)
 
     expect { refresh(http) }.to raise_error(Keycardai::OAuth::HTTPError) { |e| expect(e.status).to eq(503) }

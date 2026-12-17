@@ -3,11 +3,7 @@
 require "net/http"
 
 # Behavioral suite for the high-level authenticate loopback flow of
-# keycard-sdk-spec specs/oauth-client/authorization-code-pkce.md, exercised
-# against a real loopback server with a fake browser standing in for the
-# user. The spec's unit table covers the primitives (see
-# authorization_code_pkce_spec.rb); the live-zone round trip stays in the
-# integration table for the E2E phase.
+# A real loopback server and a fake browser exercise interactive authorization.
 RSpec.describe "Authenticate loopback flow" do
   let(:zone) { ZoneFixture.new }
 
@@ -103,7 +99,7 @@ RSpec.describe "Authenticate loopback flow" do
       .to raise_error(Keycardai::OAuth::InteractionTimeoutError)
   end
 
-  describe "34: a WorkloadIdentity credential without client_id" do
+  describe "a WorkloadIdentity credential without client_id" do
     let(:credential) { Keycardai::OAuth::WorkloadIdentity.new(source: -> { raise "source called" }) }
     let(:message) do
       "WorkloadIdentity: client_id is required for interactive grants (the public ID of a v2 token credential)"
@@ -158,9 +154,8 @@ RSpec.describe "Authenticate loopback flow" do
     end
   end
 
-  # Unit rows 23 to 32 (spec-version 7): client authentication goes to an
+  # Client authentication goes to an
   # issuer resolved from a challenge only when the allow-list includes it.
-  # Row 33 does not apply because Ruby has no challenge-entered refresh.
   describe "authenticate_from_challenge issuer pinning" do
     let(:prm_url) { "https://tool.example.com/.well-known/oauth-protected-resource" }
     let(:header) { %(Bearer resource_metadata="#{prm_url}") }
@@ -200,7 +195,7 @@ RSpec.describe "Authenticate loopback flow" do
     describe "with a WorkloadIdentity credential" do
       let(:credential) { Keycardai::OAuth::WorkloadIdentity.new(source: -> { "platform-token" }, client_id: "cid") }
 
-      it "24: rejects a credential without allowed_issuers before any request" do
+      it "rejects a credential without allowed_issuers before any request" do
         http = challenge_http(zone.issuer)
         browser = ->(_url) { raise "browser should not open" }
 
@@ -209,7 +204,7 @@ RSpec.describe "Authenticate loopback flow" do
         expect(http.requests).to be_empty
       end
 
-      it "26: sends the client assertion to an allowed issuer" do
+      it "sends the client assertion to an allowed issuer" do
         http = challenge_http(zone.issuer)
 
         response = from_challenge(http, redirecting_browser, credential: credential, allowed_issuers: [zone.issuer])
