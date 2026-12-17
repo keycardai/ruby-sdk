@@ -30,9 +30,9 @@ jobs:
       # Required for the OIDC token that is exchanged for a rubygems.org API key.
       id-token: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -78,7 +78,7 @@ jobs:
       # action rubygems/release-gem@v1 uses internally; release-gem itself is a
       # poor fit here because it runs `bundle exec rake release`, which builds
       # its own vX.Y.Z tag and pushes it, colliding with the tag scheme above.
-      - uses: rubygems/configure-rubygems-credentials@dc5a8d8553e6ee01fc26761a49e99e733d17954a # v2.1.0
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
 
       - name: Publish to rubygems.org
         working-directory: ${{ steps.gem.outputs.dir }}
