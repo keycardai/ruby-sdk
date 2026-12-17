@@ -71,6 +71,21 @@ module Keycardai
       end
       private_class_method :percent_encode
 
+      def self.authorization_server_request(client, method, *, **options)
+        options[:reject_redirects] = true if client.instance_of?(NetHTTPClient)
+        client.public_send(method, *, **options)
+      end
+
+      def self.check_jwks_status(jwks_uri, response)
+        return if response.success?
+
+        error = HTTPError.new("JWKS endpoint returned HTTP #{response.status}",
+                              status: response.status, retry_after: response.retry_after)
+        raise error if (300...400).cover?(response.status)
+
+        raise JWKSFetchError, "JWKS fetch from #{jwks_uri} returned HTTP #{response.status}", cause: error
+      end
+
       # Streams a Net::HTTP response body up to MAX_RESPONSE_BODY_BYTES
       # decoded bytes, inflating gzip/deflate incrementally so an oversized
       # response stops before buffering or parsing.
@@ -258,42 +273,45 @@ module Keycardai
         # @param url [String]
         # @param headers [Hash{String => String}]
         # @param timeout [Numeric, nil] open, read and write timeout in seconds
+        # @param reject_redirects [Boolean] raise HTTPError before reading a 3xx body
         # @return [Response]
         # @raise [NetworkError] on DNS, TLS, connect, or timeout failures
-        def get(url, headers: {}, timeout: nil)
+        def get(url, headers: {}, timeout: nil, reject_redirects: false)
           uri = URI(url)
           request = Net::HTTP::Get.new(uri)
           headers.each { |name, value| request[name] = value }
-          perform(uri, request, timeout)
+          perform(uri, request, timeout, reject_redirects: reject_redirects)
         end
 
         # @param url [String]
         # @param params [Hash] form fields, sent application/x-www-form-urlencoded
         # @param headers [Hash{String => String}]
         # @param timeout [Numeric, nil] open, read and write timeout in seconds
+        # @param reject_redirects [Boolean] raise HTTPError before reading a 3xx body
         # @return [Response]
         # @raise [NetworkError] on DNS, TLS, connect, or timeout failures
-        def post_form(url, params, headers: {}, timeout: nil)
+        def post_form(url, params, headers: {}, timeout: nil, reject_redirects: false)
           uri = URI(url)
           request = Net::HTTP::Post.new(uri)
           headers.each { |name, value| request[name] = value }
           request.set_form_data(params)
-          perform(uri, request, timeout)
+          perform(uri, request, timeout, reject_redirects: reject_redirects)
         end
 
         # @param url [String]
         # @param payload [Hash] request body, sent as application/json
         # @param headers [Hash{String => String}]
         # @param timeout [Numeric, nil] open, read and write timeout in seconds
+        # @param reject_redirects [Boolean] raise HTTPError before reading a 3xx body
         # @return [Response]
         # @raise [NetworkError] on DNS, TLS, connect, or timeout failures
-        def post_json(url, payload, headers: {}, timeout: nil)
+        def post_json(url, payload, headers: {}, timeout: nil, reject_redirects: false)
           uri = URI(url)
           request = Net::HTTP::Post.new(uri)
           request["Content-Type"] = "application/json"
           headers.each { |name, value| request[name] = value }
           request.body = JSON.dump(payload)
-          perform(uri, request, timeout)
+          perform(uri, request, timeout, reject_redirects: reject_redirects)
         end
 
         # Send a request with any method.
@@ -317,11 +335,11 @@ module Keycardai
 
         private
 
-        def perform(uri, request, timeout)
+        def perform(uri, request, timeout, reject_redirects: false)
           key = [uri.hostname, uri.port, uri.scheme, timeout.is_a?(RequestDeadline)]
           http = checkout(key)
           configure_http(http, timeout, request)
-          response, body, body_error = execute_request(http, request)
+          response, body, body_error = execute_request(http, request, reject_redirects: reject_redirects)
           completed = true
           build_response(response, body, body_error)
         rescue *TRANSPORT_ERRORS => e
@@ -330,18 +348,29 @@ module Keycardai
           checkin(key, http, reuse: completed) if http
         end
 
-        def execute_request(http, request)
+        def execute_request(http, request, reject_redirects:)
           yielded = nil
           body = nil
           body_error = nil
           returned = http.request(request) do |res|
             yielded = res
-            body, body_error = BoundedBodyReader.read(res, limit: @max_response_bytes)
+            body, body_error = read_response_body(res, reject_redirects)
           end
           return [yielded, body, body_error] if yielded
 
-          body, body_error = BoundedBodyReader.read(returned, limit: @max_response_bytes)
+          body, body_error = read_response_body(returned, reject_redirects)
           [returned, body, body_error]
+        end
+
+        def read_response_body(response, reject_redirects)
+          status = response.code.to_i
+          if reject_redirects && (300...400).cover?(status)
+            retry_after = response.get_fields("Retry-After")&.first
+            raise HTTPError.new("authorization server returned HTTP #{status}", status: status,
+                                                                                retry_after: retry_after)
+          end
+
+          BoundedBodyReader.read(response, limit: @max_response_bytes)
         end
 
         def configure_http(http, timeout, request)

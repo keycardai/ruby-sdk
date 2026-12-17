@@ -60,6 +60,7 @@ module Keycardai
       # @param alg [String] the alg from the JWT header
       # @return [OpenSSL::PKey::PKey] the verification key
       # @raise [ConfigurationError] the issuer or jwks_uri fails the transport policy
+      # @raise [HTTPError] the discovery or JWKS endpoint returned a redirect
       # @raise [JWKSDiscoveryError] discovery failed or metadata has no jwks_uri
       # @raise [JWKSUriValidationError] jwks_uri is cross-origin with the issuer
       # @raise [JWKSFetchError] the JWKS endpoint failed
@@ -177,6 +178,8 @@ module Keycardai
                                                                      timeout: @fetch_timeout)
         metadata.jwks_uri || raise(JWKSDiscoveryError, "metadata for #{issuer} has no jwks_uri")
       rescue HTTPError, ProtocolError, NetworkError => e
+        raise if e.is_a?(HTTPError) && (300...400).cover?(e.status)
+
         raise JWKSDiscoveryError, "discovery for #{issuer} failed: #{e.message}"
       end
 
@@ -191,23 +194,16 @@ module Keycardai
       end
 
       def fetch_jwks(jwks_uri)
-        response = @http_client.get(jwks_uri, headers: { "Accept" => "application/json" }, timeout: @fetch_timeout)
-        raise_jwks_http_error(jwks_uri, response) unless response.success?
+        response = HTTP.authorization_server_request(
+          @http_client, :get, jwks_uri, headers: { "Accept" => "application/json" }, timeout: @fetch_timeout
+        )
+        HTTP.check_jwks_status(jwks_uri, response)
 
-        document = begin
-          JSON.parse(response.body)
-        rescue JSON::ParserError
-          raise JWKSFetchError, "JWKS from #{jwks_uri} is invalid JSON"
-        end
-        document["keys"] || raise(JWKSFetchError, "JWKS from #{jwks_uri} has no keys field")
+        JSON.parse(response.body)["keys"] || raise(JWKSFetchError, "JWKS from #{jwks_uri} has no keys field")
+      rescue JSON::ParserError
+        raise JWKSFetchError, "JWKS from #{jwks_uri} is invalid JSON"
       rescue NetworkError, ResponseBodyTooLargeError => e
         raise JWKSFetchError, "JWKS fetch from #{jwks_uri} failed: #{e.message}"
-      end
-
-      def raise_jwks_http_error(jwks_uri, response)
-        error = HTTPError.new("JWKS endpoint returned HTTP #{response.status}",
-                              status: response.status, retry_after: response.retry_after)
-        raise JWKSFetchError, "JWKS fetch from #{jwks_uri} returned HTTP #{response.status}", cause: error
       end
 
       def cache_key(lookup, key)

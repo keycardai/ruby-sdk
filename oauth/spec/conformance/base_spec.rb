@@ -53,6 +53,37 @@ RSpec.describe Keycardai::OAuth, "authorization-server URL policy" do
         end
       end
     end
+
+    unless field == "authorization_endpoint"
+      context "when the authorization server redirects" do
+        let(:issuer) { server.url("") }
+        let(:http) { described_class::HTTP::NetHTTPClient.new }
+        let(:target) { RawHTTPServer.new { :close } }
+        let(:server) do
+          redirect = RawHTTPServer.response(302, "x" * (described_class::MAX_RESPONSE_BODY_BYTES + 1),
+                                            "Location" => target.url.sub("http:", "https:"))
+          RawHTTPServer.new do |_method, path|
+            if field && path == "/.well-known/oauth-authorization-server"
+              RawHTTPServer.json(200, metadata)
+            else
+              redirect
+            end
+          end
+        end
+
+        after do
+          http.close
+          server.close
+          target.close
+        end
+
+        it "12c: reports HTTP 302 without following a redirect with an oversized body" do
+          expect { instance_exec(&operation) }
+            .to raise_error(described_class::HTTPError) { |error| expect(error.status).to eq(302) }
+          expect(target.connections).to eq(0)
+        end
+      end
+    end
   end
 
   context "during discovery" do

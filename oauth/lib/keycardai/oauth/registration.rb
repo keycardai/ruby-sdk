@@ -99,7 +99,9 @@ module Keycardai
 
         headers = { "Accept" => "application/json" }
         headers["Authorization"] = "Bearer #{initial_access_token}" if initial_access_token
-        parse(http_client.post_json(endpoint, body, headers: headers, timeout: timeout))
+        response = HTTP.authorization_server_request(http_client, :post_json, endpoint, body,
+                                                     headers: headers, timeout: timeout)
+        parse(response)
       end
 
       def parse(response)

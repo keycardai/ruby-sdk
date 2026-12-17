@@ -32,7 +32,8 @@ module Keycardai
       params, headers = ClientAuth.apply(params, { "Accept" => "application/json" },
                                          issuer: issuer, endpoint: metadata.issuer, credential: credential,
                                          client_id: client_id, client_secret: client_secret)
-      response = http_client.post_form(endpoint, params, headers: headers, timeout: timeout)
+      response = HTTP.authorization_server_request(http_client, :post_form, endpoint, params,
+                                                   headers: headers, timeout: timeout)
       raise TokenRequests.error_for(response, endpoint_name: "revocation endpoint") unless response.status == 200
     end
 

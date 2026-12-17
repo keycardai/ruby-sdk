@@ -71,7 +71,9 @@ module Keycardai
         Origin.authorization_server_uri(endpoint, "introspection_endpoint")
         params, headers = ClientAuth.apply(params, { "Accept" => "application/json" },
                                            issuer: issuer, endpoint: metadata.issuer, credential: credential)
-        parse_response(http_client.post_form(endpoint, params, headers: headers, timeout: timeout))
+        response = HTTP.authorization_server_request(http_client, :post_form, endpoint, params,
+                                                     headers: headers, timeout: timeout)
+        parse_response(response)
       end
 
       def parse_response(response)
