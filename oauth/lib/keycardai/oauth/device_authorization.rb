@@ -440,7 +440,8 @@ module Keycardai
         remaining = deadline&.remaining
         # Injected transports keep the numeric timeout interface.
         timeout = @http_client.instance_of?(HTTP::NetHTTPClient) ? deadline : remaining
-        @http_client.post_form(endpoint, params, headers: headers, timeout: timeout)
+        HTTP.authorization_server_request(@http_client, :post_form, endpoint, params,
+                                          headers: headers, timeout: timeout)
       end
     end
     private_constant :DeviceRequest

@@ -39,6 +39,12 @@ module Keycardai
         TokenResponse.from_wire(document)
       end
 
+      def self.post(client, endpoint, params, headers:, timeout:)
+        response = HTTP.authorization_server_request(client, :post_form, endpoint, params,
+                                                     headers: headers, timeout: timeout)
+        parse_response(response)
+      end
+
       # RFC 6749 §5.2: an error response has error, error_description, and
       # error_uri. Anything else non-2xx is a plain HTTP error, including a
       # response whose body does not decompress.
@@ -139,8 +145,7 @@ module Keycardai
       end
 
       def post_token_form(endpoint, params, headers)
-        response = @http_client.post_form(endpoint, params.compact, headers: headers, timeout: @timeout)
-        TokenRequests.parse_response(response)
+        TokenRequests.post(@http_client, endpoint, params.compact, headers: headers, timeout: @timeout)
       end
     end
 

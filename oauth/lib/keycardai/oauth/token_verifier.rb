@@ -133,7 +133,7 @@ module Keycardai
       #
       # @param token [String]
       # @return [AccessToken]
-      # @raise [InvalidTokenError, JWKSError]
+      # @raise [InvalidTokenError, JWKSError, HTTPError]
       def verify_token(token)
         raise InvalidTokenError, "per-zone verifier requires verify_token_for_zone" if @resource_binding.per_zone?
 
@@ -147,7 +147,7 @@ module Keycardai
       # @param token [String]
       # @param zone_or_issuer [String] zone ID (in zone modes) or zone issuer URL
       # @return [AccessToken]
-      # @raise [InvalidTokenError, JWKSError]
+      # @raise [InvalidTokenError, JWKSError, HTTPError]
       def verify_token_for_zone(token, zone_or_issuer)
         return verify_per_zone(token, zone_or_issuer) if @resource_binding.per_zone?
         return verify_shared_zone(token, zone_or_issuer) if @resource_binding.shared_discovery?

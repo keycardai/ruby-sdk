@@ -59,7 +59,8 @@ module Keycardai
       Origin.authorization_server_uri(endpoint, "userinfo_endpoint")
 
       headers = { "Accept" => "application/json", "Authorization" => "Bearer #{access_token}" }
-      UserInfo.parse_response(http_client.get(endpoint, headers: headers, timeout: timeout))
+      response = HTTP.authorization_server_request(http_client, :get, endpoint, headers: headers, timeout: timeout)
+      UserInfo.parse_response(response)
     end
 
     # Internals of the UserInfo call. Not public API.

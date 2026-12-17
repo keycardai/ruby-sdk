@@ -90,7 +90,7 @@ module Keycardai
       end
 
       # No key repeats in a code exchange, so the pairs become a hash.
-      TokenRequests.parse_response(http_client.post_form(endpoint, params.to_h, headers: headers, timeout: timeout))
+      TokenRequests.post(http_client, endpoint, params.to_h, headers: headers, timeout: timeout)
     end
 
     # Redeem a refresh token for a new access token (RFC 6749 §6). Client
@@ -139,7 +139,7 @@ module Keycardai
                                          issuer: issuer, endpoint: endpoint, credential: credential,
                                          client_id: client_id, client_secret: client_secret)
 
-      TokenRequests.parse_response(http_client.post_form(endpoint, params, headers: headers, timeout: timeout))
+      TokenRequests.post(http_client, endpoint, params, headers: headers, timeout: timeout)
     end
   end
 end

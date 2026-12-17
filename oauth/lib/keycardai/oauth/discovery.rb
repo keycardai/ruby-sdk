@@ -54,7 +54,8 @@ module Keycardai
     # @raise [NetworkError] transport failure
     def self.fetch_authorization_server_metadata(issuer, http_client: HTTP::NetHTTPClient.new, timeout: nil)
       url = Discovery.metadata_url(issuer)
-      response = http_client.get(url, headers: { "Accept" => "application/json" }, timeout: timeout)
+      response = HTTP.authorization_server_request(http_client, :get, url, headers: { "Accept" => "application/json" },
+                                                                           timeout: timeout)
       unless response.success?
         raise HTTPError.new("discovery for #{issuer} returned HTTP #{response.status}",
                             status: response.status, body: response.body, retry_after: response.retry_after)
