@@ -32,7 +32,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
   include_examples "token-endpoint discovery is not sticky", %w[8 9 10 11 12 13]
 
   [[400, false], [429, true], [503, true]].each do |status, retryable|
-    it "base row 7: classifies HTTP #{status} invalid_grant without retrying" do
+    it "classifies HTTP #{status} invalid_grant without retrying" do
       http = token_http({ "error" => "invalid_grant" }, status: status)
 
       expect { request(client(http)) }.to raise_error(Keycardai::OAuth::OAuthError) do |error|
@@ -42,7 +42,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     end
   end
 
-  it "14: OAuth denials in the permanent set are not retryable on HTTP 400" do
+  it "treats every permanent OAuth code as not retryable on HTTP 400" do
     Keycardai::OAuth::OAuthError::PERMANENT_ERROR_CODES.each do |code|
       http = token_http({ "error" => code }, status: 400)
 
@@ -52,9 +52,10 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     end
   end
 
-  it "15: exports the frozen set of permanent codes" do
+  it "exports the frozen set of permanent codes" do
     codes = Keycardai::OAuth::OAuthError::PERMANENT_ERROR_CODES
-    expected = %w[access_denied expired_token insufficient_authorization invalid_client invalid_grant]
+    expected = %w[access_denied expired_token insufficient_authorization invalid_client invalid_grant
+                  unsupported_token_type]
     expect(codes).to contain_exactly(*expected)
     expect(codes).to be_frozen
   end
