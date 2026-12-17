@@ -99,8 +99,9 @@ RSpec.describe Keycardai::OAuth do
   end
 
   it "7: preserves OAuth error data and classifies status before the OAuth code" do
-    [[401, "invalid_client", false], [400, "invalid_grant", true], [400, "unsupported_token_type", true],
-     [429, "invalid_client", true], [503, "invalid_client", true]].each do |status, code, retryable|
+    [[401, "invalid_client", false], [400, "invalid_grant", false], [400, "unsupported_token_type", false],
+     [429, "invalid_client", true], [503, "invalid_client", true], [429, "unsupported_token_type", true],
+     [503, "unsupported_token_type", true]].each do |status, code, retryable|
       client = FakeHTTPClient.new do |url|
         if url == discovery_url
           json_response(document)
@@ -161,7 +162,7 @@ RSpec.describe Keycardai::OAuth do
   it "12: classifies invalid_grant and unsupported_token_type according to the base retry table" do
     %w[invalid_grant unsupported_token_type].each do |code|
       expect { revoke(client: oauth_error_client(code)) }.to raise_error(described_class::OAuthError) do |error|
-        expect(error).to be_retryable
+        expect(error).to have_attributes(error: code, status: 400, retryable?: false)
       end
     end
   end
@@ -250,7 +251,7 @@ RSpec.describe Keycardai::OAuth do
   def expect_unsupported_token_type(token)
     client = oauth_error_client("unsupported_token_type")
     expect { revoke(client: client, token: token) }.to raise_error(described_class::OAuthError) do |error|
-      expect(error).to have_attributes(status: 400, error: "unsupported_token_type")
+      expect(error).to have_attributes(status: 400, error: "unsupported_token_type", retryable?: false)
     end
     expect(client.calls.last.params.to_h.fetch("token")).to eq(token)
   end

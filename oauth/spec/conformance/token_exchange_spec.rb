@@ -38,6 +38,35 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     ).and_call_original
   end
 
+  [[400, false], [429, true], [503, true]].each do |status, retryable|
+    it "classifies HTTP #{status} invalid_grant without retrying" do
+      http = token_http({ "error" => "invalid_grant" }, status: status)
+
+      expect { request(client(http)) }.to raise_error(Keycardai::OAuth::OAuthError) do |error|
+        expect(error).to have_attributes(error: "invalid_grant", status: status, retryable?: retryable)
+      end
+      expect(http.calls.count { |call| call.url == zone.token_url }).to eq(1)
+    end
+  end
+
+  it "treats every permanent OAuth code as not retryable on HTTP 400" do
+    Keycardai::OAuth::OAuthError::PERMANENT_ERROR_CODES.each do |code|
+      http = token_http({ "error" => code }, status: 400)
+
+      expect { request(client(http)) }.to raise_error(Keycardai::OAuth::OAuthError) do |error|
+        expect(error).not_to be_retryable
+      end
+    end
+  end
+
+  it "exports the frozen set of permanent codes" do
+    codes = Keycardai::OAuth::OAuthError::PERMANENT_ERROR_CODES
+    expected = %w[access_denied expired_token insufficient_authorization invalid_client invalid_grant
+                  unsupported_token_type]
+    expect(codes).to contain_exactly(*expected)
+    expect(codes).to be_frozen
+  end
+
   describe "printed forms" do
     let(:request_form) do
       credential = Keycardai::OAuth::WorkloadIdentity.new(source: -> { "assertion-secret" }, client_id: "cid")
