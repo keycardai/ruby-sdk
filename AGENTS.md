@@ -56,17 +56,17 @@ Conventional commits. Squash merges, so the PR title carries the scope. Details 
 
 - Fill in the Docs impact line from `.github/pull_request_template.md`: `none` only when nothing an SDK user can see changed, otherwise a keycardai/docs PR or a Linear issue for the docs work. PRs opened through the API or `gh pr create --body` don't get the template, so copy the section into the body.
 
-## Spec first
+## Public requirements
 
-- Behavior changes start as a PR in keycardai/keycard-sdk-spec (`specs/<area>/<name>.md`, with a Unit Tests table of rows and a Divergences section). Implement against the merged spec's rows.
-- The conformance suite mirrors the spec: one `<gem>/spec/conformance/<spec-slug>_spec.rb` per capability spec, and each `it` starts with the row number it implements (`it "1: POSTs the credential's headers ..."`). Extra examples beyond the spec rows carry no number. Other unit specs go in `<gem>/spec/keycardai/`.
-- Cross-SDK expression differences must be sanctioned in `docs/idiom-profile.md`; anything else is a contract bug. `docs/conformance-report.md` tracks coverage per spec.
+- Describe the required behavior inline in comments, tests, docs, changelogs, and PR descriptions. Do not reference non-public documents.
+- Group conformance examples by capability under `<gem>/spec/conformance/` and describe what each example verifies without a row number. Other unit specs go in `<gem>/spec/keycardai/`.
+- Cross-SDK expression differences must be sanctioned in `docs/idiom-profile.md`; anything else is a contract bug. `docs/conformance-report.md` tracks coverage by capability.
 
 ## Testing rule
 
 - Gem specs, CI and examples' default runs are hermetic only: no live Keycard zone. The [Template Eval](https://github.com/keycardai/templates/blob/main/eval/README.md) owns live coverage for MCP and A2A.
 - `examples/device-authorization/bin/device-login` is a manual example, not a CI check. Do not add live runners or wire them into CI; the hermetic `bin/selftest` in each example is the check to keep green.
-- Never put encoded credentials in test source. Build `Authorization: Basic …` values when the test runs, with the shared helper `basic_auth(id, secret)` (`oauth/spec/support/basic_auth.rb`) or `["id:secret"].pack("m0")` on the plain id and secret. Where a spec row writes `base64("…")`, keep it as a call, not a precomputed string. Secret scanners flag `Basic <base64>` literals even for fake credentials.
+- Never put encoded credentials in test source. Build `Authorization: Basic …` values when the test runs, with the shared helper `basic_auth(id, secret)` (`oauth/spec/support/basic_auth.rb`) or `["id:secret"].pack("m0")` on the plain id and secret. Secret scanners flag `Basic <base64>` literals even for fake credentials.
 
 ## Idioms and gotchas
 

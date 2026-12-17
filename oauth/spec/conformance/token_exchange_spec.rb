@@ -2,8 +2,6 @@
 
 require "pp"
 
-# Conformance suite for keycard-sdk-spec specs/oauth-client/token-exchange.md.
-# Each example maps to a row of the spec's Unit Tests table.
 RSpec.describe Keycardai::OAuth::TokenExchangeClient do
   let(:zone) { ZoneFixture.new }
   let(:token_payload) do
@@ -29,8 +27,8 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     subject.exchange_token(subject_token: "at_subject")
   end
 
-  include_examples "token-endpoint discovery is not sticky", %w[8 9 10 11 12 13]
-  include_examples "supplied token metadata", 32
+  include_examples "token-endpoint discovery is not sticky"
+  include_examples "supplied token metadata"
 
   def expect_supplied_authentication(credential, issuer)
     expect(credential).to receive(:prepare_token_exchange_request).with(
@@ -50,7 +48,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     end
 
     %i[inspect to_s pretty_inspect].each do |method|
-      it "27: #{method} shows the request and response fields while leaving out the secrets" do
+      it "#{method} shows the request and response fields while leaving out the secrets" do
         request_text = request_form.public_send(method)
         response_text = response.public_send(method)
 
@@ -63,7 +61,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
       end
     end
 
-    it "27: preserves all the tokens in to_h and JSON" do
+    it "preserves all the tokens in to_h and JSON" do
       expected = { "access_token" => "at_new", "refresh_token" => "refresh-secret", "id_token" => "id-secret" }
 
       expect(response.to_h).to include(expected.transform_keys(&:to_sym))
@@ -75,7 +73,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     end
   end
 
-  it "1: defaults grant_type to token-exchange and subject_token_type to access-token" do
+  it "defaults grant_type to token-exchange and subject_token_type to access-token" do
     http = token_http
     client(http).exchange_token(subject_token: "at_subject")
 
@@ -86,7 +84,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     )
   end
 
-  it "2: form-encodes resource, scope, and actor_token/actor_token_type when set" do
+  it "form-encodes resource, scope, and actor_token/actor_token_type when set" do
     http = token_http
     client(http).exchange_token(
       subject_token: "at_subject", resource: "https://api.acme.test", scope: "read",
@@ -101,7 +99,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     )
   end
 
-  it "3: a shared-secret client sends an HTTP Basic Authorization header" do
+  it "a shared-secret client sends an HTTP Basic Authorization header" do
     http = token_http
     client(http, client_id: "cid", client_secret: "csecret").exchange_token(subject_token: "at_subject")
 
@@ -109,7 +107,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     expect(token_call(http).params).not_to have_key("client_id")
   end
 
-  it "4: client_assertion fields are form-encoded with no Basic header when no secret is configured" do
+  it "client_assertion fields are form-encoded with no Basic header when no secret is configured" do
     http = token_http
     client(http).exchange_token(
       subject_token: "at_subject",
@@ -125,7 +123,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     expect(call.headers).not_to have_key("Authorization")
   end
 
-  it "4a: client_assertion, client_assertion_type, and client_id are form-encoded with no Basic header" do
+  it "client_assertion, client_assertion_type, and client_id are form-encoded with no Basic header" do
     http = token_http
     client(http).exchange_token(
       subject_token: "at_subject",
@@ -143,7 +141,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     expect(call.headers).not_to have_key("Authorization")
   end
 
-  it "4b: sends prepared authentication and retains the caller's other fields" do
+  it "sends prepared authentication and retains the caller's other fields" do
     http = token_http
     resource = "https://api.acme.test"
     credential = instance_double(Keycardai::OAuth::WorkloadIdentity, authorization_header: nil)
@@ -165,7 +163,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     expect(token_call(http).headers).not_to have_key("Authorization")
   end
 
-  it "4c: sends caller authentication without preparing an assertion" do
+  it "sends caller authentication without preparing an assertion" do
     http = token_http
     credential = instance_double(Keycardai::OAuth::WorkloadIdentity, authorization_header: nil)
     expect(credential).not_to receive(:prepare_token_exchange_request)
@@ -182,7 +180,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     expect(token_call(http).headers).not_to have_key("Authorization")
   end
 
-  it "4d: surfaces the identity source failure without a token POST" do
+  it "surfaces the identity source failure without a token POST" do
     http = token_http
     credential = Keycardai::OAuth::WorkloadIdentity.new(source: -> { raise "metadata down" })
 
@@ -192,7 +190,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
   end
 
   ["prepared-client", nil].each do |prepared_id|
-    it "4e: uses only the prepared client ID (#{prepared_id.inspect})" do
+    it "uses only the prepared client ID (#{prepared_id.inspect})" do
       http = token_http
       credential = Keycardai::OAuth::WorkloadIdentity.new(source: -> { "prepared-jwt" }, client_id: prepared_id)
 
@@ -203,7 +201,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     end
   end
 
-  it "4f: rejects a request client_id with Basic before discovery and without calling actor" do
+  it "rejects a request client_id with Basic before discovery and without calling actor" do
     http = token_http
     actor_calls = 0
     actor = lambda {
@@ -219,7 +217,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
   end
 
   [nil, "request-id"].each do |client_id|
-    it "4g: an explicit assertion suppresses Basic with client_id #{client_id.inspect}" do
+    it "an explicit assertion suppresses Basic with client_id #{client_id.inspect}" do
       http = token_http
       credential = Keycardai::OAuth::ClientSecret.new("configured", "secret")
       expect(credential).not_to receive(:prepare_token_exchange_request)
@@ -238,7 +236,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     end
   end
 
-  it "4c: a workload identity credential adds no client_id to a request carrying its own assertion" do
+  it "a workload identity credential adds no client_id to a request carrying its own assertion" do
     http = token_http
     source = -> { raise "the configured assertion source should not be called" }
     credential = Keycardai::OAuth::WorkloadIdentity.new(source: source, client_id: "configured")
@@ -254,7 +252,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     expect(call.headers).not_to have_key("Authorization")
   end
 
-  it "5: parses a 2xx response into the token result" do
+  it "parses a 2xx response into the token result" do
     response = client(token_http).exchange_token(subject_token: "at_subject")
 
     expect(response).to have_attributes(
@@ -263,7 +261,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     )
   end
 
-  it "6: surfaces an OAuth error response as a typed error with its fields" do
+  it "surfaces an OAuth error response as a typed error with its fields" do
     http = token_http({ "error" => "invalid_target", "error_description" => "unknown resource" }, status: 400)
 
     expect { client(http).exchange_token(subject_token: "at_subject") }
@@ -274,7 +272,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
       }
   end
 
-  it "6a: preserves the denial reason separately from the description" do
+  it "preserves the denial reason separately from the description" do
     http = token_http({ "error" => "access_denied", "error_description" => "Denied", "reason" => "custom_denial" },
                       status: 400)
 
@@ -286,7 +284,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
       }
   end
 
-  it "6b: leaves an omitted reason nil without changing retryability" do
+  it "leaves an omitted reason nil without changing retryability" do
     http = token_http({ "error" => "access_denied", "error_description" => "Denied" }, status: 400)
 
     expect { client(http).exchange_token(subject_token: "at_subject") }
@@ -297,14 +295,14 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
       }
   end
 
-  it "7: rejects a token response missing access_token" do
+  it "rejects a token response missing access_token" do
     http = token_http({ "token_type" => "Bearer" })
 
     expect { client(http).exchange_token(subject_token: "at_subject") }
       .to raise_error(Keycardai::OAuth::ProtocolError) { |e| expect(e.code).to eq("invalid_response") }
   end
 
-  it "31a: rejects a token response whose token_type is not a string" do
+  it "rejects a token response whose token_type is not a string" do
     http = token_http({ "access_token" => "at_new", "token_type" => 7 })
 
     expect { client(http).exchange_token(subject_token: "at_subject") }
@@ -342,7 +340,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     end
   end
 
-  it "23: calls the actor source on every exchange and sends actor_token with JWT type" do
+  it "calls the actor source on every exchange and sends actor_token with JWT type" do
     http = token_http
     calls = 0
     tokens = %w[actor-jwt-1 actor-jwt-2]
@@ -371,7 +369,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
                                                ])
   end
 
-  it "24: sends request actor_token and actor_token_type unchanged without calling the actor source" do
+  it "sends request actor_token and actor_token_type unchanged without calling the actor source" do
     http = token_http
     calls = 0
     actor = lambda {
@@ -392,7 +390,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     )
   end
 
-  it "25: impersonate sends no actor_token fields and does not call the actor source" do
+  it "impersonate sends no actor_token fields and does not call the actor source" do
     http = token_http
     calls = 0
     actor = lambda {
@@ -407,7 +405,7 @@ RSpec.describe Keycardai::OAuth::TokenExchangeClient do
     expect(token_call(http).params).not_to have_key("actor_token_type")
   end
 
-  it "26: surfaces actor source failures as typed errors without making any HTTP request" do
+  it "surfaces actor source failures as typed errors without making any HTTP request" do
     config_error = Keycardai::OAuth::WorkloadIdentityConfigurationError.new("missing file", source: "file")
     config_http = token_http
     expect { client(config_http, actor: -> { raise config_error }).exchange_token(subject_token: "at_subject") }

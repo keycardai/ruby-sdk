@@ -4,7 +4,7 @@ require "base64"
 require "json"
 require "openssl"
 
-# Public fixtures from keycard-sdk-spec specs/jwt-jwks/vectors/ml-dsa.json.
+# Shared ML-DSA JWT and JWKS test vectors.
 module MLDSAVectors
   DATA = JSON.parse(File.read(File.join(__dir__, "ml_dsa_vectors.json")))
 

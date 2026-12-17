@@ -4,8 +4,6 @@ require "json"
 require "pp"
 require "tmpdir"
 
-# keycard-sdk-spec base.md, Printed forms: inspect, to_s, and pp leave out
-# every secret and show the other fields. #to_h and JSON keep the values.
 RSpec.describe "printed forms" do
   def printed_forms(value)
     { inspect: value.inspect, to_s: value.to_s, pp: value.pretty_inspect }

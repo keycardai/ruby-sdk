@@ -4,9 +4,6 @@ require "json"
 require "socket"
 require "zlib"
 
-# Conformance suite for keycard-sdk-spec specs/a2a/a2a-delegation.md.
-# Each example maps to a row of the spec's Unit Tests table; the multi-hop
-# act-chain rows live in the integration table for the E2E phase.
 RSpec.describe "A2A delegation" do
   let(:issuer) { "https://acme.test" }
   let(:target) { "https://agent-b.test" }
@@ -42,7 +39,7 @@ RSpec.describe "A2A delegation" do
                                          http_client: transport, **opts)
   end
 
-  it "1: discovers a healthy agent's card and serves the second lookup from cache" do
+  it "discovers a healthy agent's card and serves the second lookup from cache" do
     transport = http
     discovery = Keycardai::A2A::ServiceDiscovery.new(http_client: transport)
 
@@ -54,7 +51,7 @@ RSpec.describe "A2A delegation" do
     expect(transport.request_count(urls[:agent_card])).to eq(1)
   end
 
-  it "2: a card missing name is a discovery error" do
+  it "a card missing name is a discovery error" do
     transport = http(card_response: http_json({ "description" => "anonymous" }))
     discovery = Keycardai::A2A::ServiceDiscovery.new(http_client: transport)
 
@@ -98,7 +95,7 @@ RSpec.describe "A2A delegation" do
     end
   end
 
-  it "3: a valid delegation exchanges the user token for the target and invokes with it" do
+  it "a valid delegation exchanges the user token for the target and invokes with it" do
     transport = http
     result = client(transport).invoke(
       target: target, subject_token: "at_user", message: Keycardai::A2A.text_message("hi")
@@ -120,11 +117,10 @@ RSpec.describe "A2A delegation" do
     expect(result.agent_card).to eq(card)
   end
 
-  # ECO-161: the wire shape per protocol generation (row 3's invocation, per
-  # version). The default is the 1.0 generation keycardai-a2a serves;
+  # ECO-161: the default is the 1.0 generation keycardai-a2a serves;
   # protocol_version: "0.3" sends a real 0.3 envelope, not a 1.0 envelope
   # under a 0.3 header.
-  describe "3: invocation wire shape" do
+  describe "invocation wire shape" do
     [
       { name: "default is protocol 1.0", opts: {},
         method: "SendMessage", header: "A2A-Version", version: "1.0", absent: "X-A2A-Protocol-Version",
@@ -182,7 +178,7 @@ RSpec.describe "A2A delegation" do
     end
   end
 
-  it "4: a rejected exchange surfaces the OAuth error and the agent is not invoked" do
+  it "a rejected exchange surfaces the OAuth error and the agent is not invoked" do
     transport = http(token_response: http_json({ "error" => "invalid_grant" }, status: 400))
 
     expect { client(transport).invoke(target: target, subject_token: "at_bad", message: {}) }
@@ -190,7 +186,7 @@ RSpec.describe "A2A delegation" do
     expect(transport.request_count(urls[:jsonrpc])).to eq(0)
   end
 
-  it "5: a JSON-RPC error response surfaces an invocation error" do
+  it "a JSON-RPC error response surfaces an invocation error" do
     transport = http(rpc_response: http_json(
       { "jsonrpc" => "2.0", "id" => "1", "error" => { "code" => -32_600, "message" => "bad request" } }
     ))
@@ -287,7 +283,7 @@ RSpec.describe "A2A delegation" do
       end
     end
 
-    it "16: refuses a cross-origin redirect from a custom client with symbol header keys" do
+    it "refuses a cross-origin redirect from a custom client with symbol header keys" do
       response = Keycardai::OAuth::HTTP::Response.new(status: 307, headers: { location: "https://other.test/rpc" },
                                                       body: "")
       delegation = client(http(rpc_response: response))
@@ -358,7 +354,7 @@ RSpec.describe "A2A delegation" do
   end
 end
 
-# Rows 9 to 11: the default peer transports against a local server.
+# The default peer transports against a local server.
 RSpec.describe "A2A delegation peer reply size" do
   let(:peer_limit) { 64 * 1024 * 1024 }
   let(:limit) { Keycardai::OAuth::MAX_RESPONSE_BODY_BYTES }
@@ -457,7 +453,7 @@ RSpec.describe "A2A delegation peer reply size" do
     Array.new(requests.size) { requests.pop }
   end
 
-  it "9: returns an agent reply over 1 MiB" do
+  it "returns an agent reply over 1 MiB" do
     reply = { "jsonrpc" => "2.0", "id" => "1", "result" => { "text" => oversized } }
     with_server(->(base) { routes(base, rpc: reply) }) do |base|
       result = client(base).invoke(target: base, subject_token: "user-token", message: Keycardai::A2A.text_message("hi"))
@@ -476,7 +472,7 @@ RSpec.describe "A2A delegation peer reply size" do
     end
   end
 
-  it "9: discovers an agent card over 1 MiB" do
+  it "discovers an agent card over 1 MiB" do
     with_server(->(base) { routes(base, card: card_for(base).merge("description" => oversized)) }) do |base|
       card = Keycardai::A2A::ServiceDiscovery.new.get_card(base)
 
@@ -484,7 +480,7 @@ RSpec.describe "A2A delegation peer reply size" do
     end
   end
 
-  it "11: rejects a token-exchange response over 1 MiB and does not invoke the agent" do
+  it "rejects a token-exchange response over 1 MiB and does not invoke the agent" do
     token = { "access_token" => "at_delegated", "padding" => oversized }
     with_server(->(base) { routes(base, token: token) }) do |base|
       expect do
@@ -495,7 +491,7 @@ RSpec.describe "A2A delegation peer reply size" do
   end
 
   %i[card rpc].each do |kind|
-    it "10: bounds decoded gzip bytes in the #{kind} reply" do
+    it "bounds decoded gzip bytes in the #{kind} reply" do
       with_peer_reply(kind, bytes: 2048, gzip: true) do |base|
         expect { fetch_peer(base, kind, max_peer_response_bytes: 512) }
           .to raise_error(Keycardai::OAuth::ResponseBodyTooLargeError) { |error| expect(error.code).to eq("invalid_response") }
@@ -503,7 +499,7 @@ RSpec.describe "A2A delegation peer reply size" do
     end
 
     [200, 429, 503].each do |status|
-      it "10a: preserves status and retryability for an oversized #{kind} reply with HTTP #{status}" do
+      it "preserves status and retryability for an oversized #{kind} reply with HTTP #{status}" do
         with_peer_reply(kind, bytes: 1024, status: status) do |base|
           expect { fetch_peer(base, kind, max_peer_response_bytes: 512) }
             .to raise_error(Keycardai::OAuth::ResponseBodyTooLargeError) do |error|
@@ -514,7 +510,7 @@ RSpec.describe "A2A delegation peer reply size" do
       end
     end
 
-    it "11: lowers or raises the default decoded limit for the #{kind} reply" do
+    it "lowers or raises the default decoded limit for the #{kind} reply" do
       with_peer_reply(kind, bytes: 512) do |base|
         expect(fetch_peer(base, kind)).not_to be_nil
         expect { fetch_peer(base, kind, max_peer_response_bytes: 128) }

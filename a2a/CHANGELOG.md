@@ -29,7 +29,7 @@ Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 
 
 - feat(keycardai-a2a)!: require trusted delegation endpoint origins (#111)
-- DelegationClient#invoke refuses a card invocation endpoint on another origin with a non-retryable DiscoveryError before the token exchange, unless the origin is listed in trusted_endpoint_origins (keycard-sdk-spec#155, SDK-103). DiscoveryError now reports retryable? for every raise.
+- DelegationClient#invoke refuses a card invocation endpoint on another origin with a non-retryable DiscoveryError before the token exchange, unless the origin is listed in trusted_endpoint_origins (SDK-103). DiscoveryError now reports retryable? for every raise.
 - fix(keycardai-a2a): leave the credential out of DelegationClient printed forms (SDK-126) (#107)
 - * fix(keycardai-a2a): leave the credential out of DelegationClient's printed forms
 - Refs SDK-126.
@@ -72,7 +72,7 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
 
 - feat(keycardai-a2a): delegation client and agent card discovery (#10)
-- Phase 3: the A2A delegation contract per specs/a2a/a2a-delegation.md,
+- Adds A2A delegation
 matching the Go boundary (delegation client only; agent-framework
 hosting glue is out of scope, and no community A2A gem dependency):
 - - ServiceDiscovery: agent card fetch from /.well-known/agent-card.json
@@ -85,6 +85,6 @@ hosting glue is out of scope, and no community A2A gem dependency):
 - Typed DiscoveryError / InvocationError (with the JSON-RPC error
   payload); exchange failures surface as the oauth OAuthError per hop
 - A2A.text_message convenience for single-text-part params
-- Conformance suite maps to all five spec unit rows, plus card-declared
+- Conformance suite covers A2A delegation, plus card-declared
 endpoint and cache-TTL coverage; the multi-hop act-chain rows are the
 integration table for the E2E phase.

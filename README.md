@@ -43,13 +43,10 @@ bundle exec rake spec     # specs only
 bundle exec rake rubocop  # lint only
 ```
 
-Specs are organized as the conformance suite: each capability of the
-shared contract maps to a `spec/conformance/<spec-slug>_spec.rb` implementing
-its Testing tables.
+Conformance examples are grouped by capability under `spec/conformance/`.
 
 Design decisions and the Ruby idiom profile are in
-[docs/idiom-profile.md](docs/idiom-profile.md). Where this SDK stands against
-the spec, including historical live-zone results and findings raised upstream, is in
+[docs/idiom-profile.md](docs/idiom-profile.md). Historical live-zone results and SDK coverage are in
 [docs/conformance-report.md](docs/conformance-report.md).
 
 Live MCP and A2A coverage runs in the

@@ -2,11 +2,7 @@
 
 require "pp"
 
-# Conformance suite for keycard-sdk-spec specs/oauth-client/credential-placement.md.
-# Each example maps to a row of the spec's Unit Tests table. In refused
-# tokens every secret (access_token, user_id, username) holds "s3cr3t", and
-# each refusal checks that its message does not include it and names the
-# token type.
+# Refusals name the token type without including secrets from the response.
 RSpec.describe "Credential Placement" do
   def present(token, **options)
     Keycardai::OAuth.token_presentation(token, **options)
@@ -58,12 +54,12 @@ RSpec.describe "Credential Placement" do
     end
   end
 
-  it "4: bearer ignores method" do
+  it "bearer ignores method" do
     token = placement_token("bearer", access_token: "t", method: { "in" => "header", "name" => "X-API-Key" })
     expect_presented(token, headers: { "Authorization" => "Bearer t" })
   end
 
-  it "5: Basic is base64 of user_id:access_token" do
+  it "Basic is base64 of user_id:access_token" do
     token = placement_token("Basic", access_token: "pw", user_id: "svc")
     expect_presented(token, headers: { "Authorization" => basic_auth("svc", "pw") })
   end
@@ -85,39 +81,39 @@ RSpec.describe "Credential Placement" do
     end
   end
 
-  it "12: keycard-api-key matches the type without regard to case" do
+  it "keycard-api-key matches the type without regard to case" do
     token = placement_token("keycard-api-key", method: { "in" => "header", "name" => "X-API-Key" })
     expect_presented(token, headers: { "X-API-Key" => "k" })
   end
 
-  it "13: Keycard-Password places the username and the password in headers" do
+  it "Keycard-Password places the username and the password in headers" do
     token = password_token(password_headers, username: "plaid-client-id", password: "plaid-secret")
     expect_presented(token, headers: { "PLAID-CLIENT-ID" => "plaid-client-id", "PLAID-SECRET" => "plaid-secret" })
   end
 
-  it "14: Keycard-Password places a query username and an Authorization password" do
+  it "Keycard-Password places a query username and an Authorization password" do
     method = { "username" => { "in" => "query", "name" => "client_id" },
                "password" => { "in" => "header", "name" => "Authorization" } }
     expect_presented(password_token(method), query: { "client_id" => "u" }, headers: { "Authorization" => "p" })
   end
 
-  it "14a: Keycard-Password places both in the query" do
+  it "Keycard-Password places both in the query" do
     method = { "username" => { "in" => "query", "name" => "client_id" },
                "password" => { "in" => "query", "name" => "secret" } }
     expect_presented(password_token(method), query: { "client_id" => "u", "secret" => "p" })
   end
 
-  it "15: the default allow_header allows Mcp-Session-Id" do
+  it "the default allow_header allows Mcp-Session-Id" do
     expect_presented(api_key_token({ "in" => "header", "name" => "Mcp-Session-Id" }),
                      headers: { "Mcp-Session-Id" => "k" })
   end
 
-  it "16: an allow_header that allows every name lifts the default refusals" do
+  it "an allow_header that allows every name lifts the default refusals" do
     expect_presented(api_key_token({ "in" => "header", "name" => "Host" }), headers: { "Host" => "k" },
                                                                             allow_header: allow_all)
   end
 
-  it "17: a cookie value may hold every cookie-octet" do
+  it "a cookie value may hold every cookie-octet" do
     key = "!#$%&'()*+-./09:<=>?@AZ[]^_`az{|}~"
     expect_presented(api_key_token({ "in" => "cookie", "name" => "k" }, key: key), cookies: { "k" => key })
   end
@@ -244,7 +240,7 @@ RSpec.describe "Credential Placement" do
     end
   end
 
-  it "48: default_allow_redirect allows only the same scheme, host and port" do
+  it "default_allow_redirect allows only the same scheme, host and port" do
     pairs = [
       ["https://a.example/x", "https://a.example:443/y", true],
       ["http://a.example/x", "http://a.example:80/y", true],
@@ -257,7 +253,7 @@ RSpec.describe "Credential Placement" do
     end
   end
 
-  it "49: printed forms of a Keycard-Password response and its presentation show names only" do
+  it "printed forms of a Keycard-Password response and its presentation show names only" do
     method = { "username" => { "in" => "header", "name" => "X-User" },
                "password" => { "in" => "query", "name" => "pw" } }
     token = password_token(method, username: "user-s3cr3t", password: "pass-s3cr3t")
@@ -273,7 +269,7 @@ RSpec.describe "Credential Placement" do
     )
   end
 
-  describe "beyond the spec rows" do
+  describe "additional credential placement cases" do
     it "accepts a method with symbol keys" do
       expect_presented(api_key_token({ in: "header", name: "X-API-Key" }), headers: { "X-API-Key" => "k" })
     end

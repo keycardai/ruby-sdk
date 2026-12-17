@@ -5,8 +5,7 @@ require "uri"
 module Keycardai
   module OAuth
     # Puts a TokenPresentation on a request's headers and URL, or takes its
-    # names off, by the applying rules of keycard-sdk-spec
-    # oauth-client/credential-placement.md. Headers are a Hash of name to a
+    # names off. Headers are a Hash of name to a
     # String or an Array of String. Header names compare by ASCII case.
     # Query parameter and cookie names compare with case. The caller removes
     # the request's Authorization headers first. Not public API.
@@ -99,9 +98,7 @@ module Keycardai
     end
     private_constant :PlacedRequest
 
-    # Finds the resource of an AccessContext that a request URL falls under,
-    # by the matching rules of keycard-sdk-spec
-    # delegated-access/access-context.md. Not public API.
+    # Finds the resource of an AccessContext that a request URL falls under. Not public API.
     module ResourceRoute
       UNRESERVED = /\A[A-Za-z0-9\-._~]\z/
 

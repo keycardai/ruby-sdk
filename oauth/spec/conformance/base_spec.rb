@@ -20,7 +20,7 @@ RSpec.describe Keycardai::OAuth, "authorization-server URL policy" do
     context "with a non-loopback HTTP issuer" do
       let(:issuer) { "http://acme.test" }
 
-      it "12: rejects the issuer before any request or browser open" do
+      it "rejects the issuer before any request or browser open" do
         expect { instance_exec(&operation) }.to raise_error(described_class::ConfigurationError, /issuer/)
         expect(http.requests).to be_empty
       end
@@ -30,7 +30,7 @@ RSpec.describe Keycardai::OAuth, "authorization-server URL policy" do
       context "with an insecure #{field}" do
         let(:metadata) { super().merge(field => "http://localhost.evil.test/endpoint") }
 
-        it "12a: rejects the endpoint after discovery and before using it" do
+        it "rejects the endpoint after discovery and before using it" do
           expect { instance_exec(&operation) }.to raise_error(described_class::ConfigurationError, /#{field}/)
           expect(http.requests).to eq([zone.metadata_url])
         end
@@ -41,7 +41,7 @@ RSpec.describe Keycardai::OAuth, "authorization-server URL policy" do
       context "with issuer #{loopback}" do
         let(:issuer) { loopback }
 
-        it "12b: uses the loopback issuer and its advertised endpoint" do
+        it "uses the loopback issuer and its advertised endpoint" do
           opened = catch(:browser_opened) { instance_exec(&operation) }
           requests = [zone.metadata_url]
           if field == "authorization_endpoint"
@@ -145,7 +145,7 @@ RSpec.describe Keycardai::OAuth, "authorization-server URL policy" do
       described_class.fetch_userinfo(issuer, access_token: "at", http_client: http)
     }
 
-    it "12: rejects an insecure issuer in caller-supplied metadata" do
+    it "rejects an insecure issuer in caller-supplied metadata" do
       supplied = described_class::AuthorizationServerMetadata.new(issuer: "http://acme.test",
                                                                   userinfo_endpoint: zone.userinfo_url)
 
@@ -189,7 +189,7 @@ RSpec.describe "Base metadata caching" do
   end
 
   [429, 503].product([5, 120], %i[seconds date]).each do |status, seconds, format|
-    it "2: honors HTTP #{status} Retry-After of #{seconds} seconds as #{format}, capped at 60 seconds" do
+    it "honors HTTP #{status} Retry-After of #{seconds} seconds as #{format}, capped at 60 seconds" do
       header = format == :date ? (clock.call + seconds).httpdate : seconds.to_s
       client, http = subject_with(unavailable(status, header))
       expect { client.request_token }.to raise_error(Keycardai::OAuth::HTTPError)
@@ -201,7 +201,7 @@ RSpec.describe "Base metadata caching" do
     end
   end
 
-  it "1a: an oversized 429 without Retry-After starts no retry delay" do
+  it "an oversized 429 without Retry-After starts no retry delay" do
     oversized = -> { raise Keycardai::OAuth::ResponseBodyTooLargeError.new(status: 429) }
     client, http = subject_with(oversized)
     expect { client.request_token }.to raise_error(Keycardai::OAuth::ResponseBodyTooLargeError) do |err|
@@ -211,7 +211,7 @@ RSpec.describe "Base metadata caching" do
     expect(http.request_count(zone.metadata_url)).to eq(2)
   end
 
-  it "3: exponentially backs off repeated failures, capping jittered delays at 30 seconds" do
+  it "exponentially backs off repeated failures, capping jittered delays at 30 seconds" do
     client, http = subject_with(*Array.new(7, network_error))
     [1, 2, 4, 8, 16, 32, 64].each_with_index do |step, i|
       expect { client.request_token }.to raise_error(Keycardai::OAuth::NetworkError)
@@ -224,7 +224,7 @@ RSpec.describe "Base metadata caching" do
     expect(client.request_token.access_token).to eq("at")
   end
 
-  it "3: backs off repeated oversized 5xx responses without Retry-After" do
+  it "backs off repeated oversized 5xx responses without Retry-After" do
     failures = [503, 502].map { |status| -> { raise Keycardai::OAuth::ResponseBodyTooLargeError.new(status: status) } }
     client, http = subject_with(*failures)
     [1, 2].each_with_index do |step, i|
@@ -237,7 +237,7 @@ RSpec.describe "Base metadata caching" do
     expect(client.request_token.access_token).to eq("at")
   end
 
-  it "2: rejects invalid Retry-After dates, including normalized calendar dates" do
+  it "rejects invalid Retry-After dates, including normalized calendar dates" do
     day = clock.call + 5
     [
       day.strftime("%a, %d %b %Y %H:%M GMT"),
@@ -251,7 +251,7 @@ RSpec.describe "Base metadata caching" do
     end
   end
 
-  it "2: accepts space- and zero-padded asctime day numbers" do
+  it "accepts space- and zero-padded asctime day numbers" do
     time = Time.utc(2024, 11, 6, 12)
     retry_state = Keycardai::OAuth.const_get(:MetadataRetry).new(-> { time })
     ["Wed Nov  6 12:00:05 2024", "Wed Nov 06 12:00:05 2024"].each_with_index do |header, issuer|
@@ -261,13 +261,13 @@ RSpec.describe "Base metadata caching" do
     end
   end
 
-  it "2: reads Retry-After defensively from unsupported or symbol-keyed headers" do
+  it "reads Retry-After defensively from unsupported or symbol-keyed headers" do
     response = Keycardai::OAuth::HTTP::Response
     expect(response.new(status: 429, headers: nil, body: "").retry_after).to be_nil
     expect(response.new(status: 429, headers: { "Retry-After": ["5"] }, body: "").retry_after).to eq("5")
   end
 
-  it "3: uses monotonic deadlines, independent of later wall time changes" do
+  it "uses monotonic deadlines, independent of later wall time changes" do
     ticks = 0
     retry_state = Keycardai::OAuth.const_get(:MetadataRetry).new(clock, monotonic_clock: -> { ticks })
     error = Keycardai::OAuth::HTTPError.new("unavailable", status: 503, retry_after: (clock.call + 5).httpdate)
@@ -278,7 +278,7 @@ RSpec.describe "Base metadata caching" do
     expect(retry_state.fetch(:issuer) { ticks * 2 }).to eq(10)
   end
 
-  it "3: the default client keeps its retry delay when wall time jumps" do
+  it "the default client keeps its retry delay when wall time jumps" do
     wall = Time.utc(2025, 1, 1)
     allow(Time).to receive(:now) { wall }
     failure = unavailable(503, "60")
@@ -298,7 +298,7 @@ RSpec.describe "Base metadata caching" do
     expect(http.request_count(zone.metadata_url)).to eq(1)
   end
 
-  it "3: bounds shared retry state and ignores a failure after concurrent invalidation" do
+  it "bounds shared retry state and ignores a failure after concurrent invalidation" do
     retry_state = Keycardai::OAuth.const_get(:MetadataRetry).new(clock)
     error = Keycardai::OAuth::NetworkError.new("unavailable")
     129.times { |i| expect { retry_state.fetch(i) { raise error } }.to raise_error(Keycardai::OAuth::NetworkError) }
@@ -322,7 +322,7 @@ RSpec.describe "Base metadata caching" do
     expect(retry_state.fetch(:issuer) { clock.call }).to eq(clock.call)
   end
 
-  it "4: a successful fetch resets the backoff for the next refresh" do
+  it "a successful fetch resets the backoff for the next refresh" do
     client, = subject_with(network_error, network_error, nil, network_error)
     [1.2, 2.4].each do |delay|
       expect { client.request_token }.to raise_error(Keycardai::OAuth::NetworkError)
@@ -335,13 +335,13 @@ RSpec.describe "Base metadata caching" do
     expect(client.request_token.access_token).to eq("at")
   end
 
-  it "5: a deterministic failure does not start transient backoff" do
+  it "a deterministic failure does not start transient backoff" do
     client, = subject_with(-> { json_response(zone.metadata.except("token_endpoint")) })
     expect { client.request_token }.to raise_error(Keycardai::OAuth::ProtocolError)
     expect(client.request_token.access_token).to eq("at")
   end
 
-  it "6: a caller's deadline does not start backoff" do
+  it "a caller's deadline does not start backoff" do
     client, = subject_with(-> { raise Timeout::Error, "caller deadline" })
     expect { client.request_token }.to raise_error(Timeout::Error, "caller deadline")
     expect(client.request_token.access_token).to eq("at")

@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-# Conformance suite for keycard-sdk-spec specs/jwt-jwks/jwks-caching.md.
-# Each example maps to a row of the spec's Unit Tests table.
 RSpec.describe Keycardai::OAuth::JWKSKeyring do
   include MLDSAVectors
 
@@ -13,7 +11,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     described_class.new(http_client: http_client, clock: clock, **options)
   end
 
-  it "1: cold cache discovers jwks_uri, fetches JWKS, returns the matching key" do
+  it "cold cache discovers jwks_uri, fetches JWKS, returns the matching key" do
     http = zone.http_client
     key = keyring(http).key(zone.issuer, "kid-1", "RS256")
 
@@ -21,7 +19,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect(http.requests).to eq([zone.metadata_url, zone.jwks_url])
   end
 
-  it "2: second lookup of the same (issuer, kid, alg) within key_ttl is served from cache with no network call" do
+  it "second lookup of the same (issuer, kid, alg) within key_ttl is served from cache with no network call" do
     http = zone.http_client
     ring = keyring(http)
     first = ring.key(zone.issuer, "kid-1", "RS256")
@@ -29,7 +27,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect { expect(ring.key(zone.issuer, "kid-1", "RS256")).to equal(first) }.not_to change(http.requests, :size)
   end
 
-  it "3: lookup after key_ttl has elapsed re-fetches the JWKS and returns the key" do
+  it "lookup after key_ttl has elapsed re-fetches the JWKS and returns the key" do
     http = zone.http_client
     ring = keyring(http, key_ttl: 300)
     ring.key(zone.issuer, "kid-1", "RS256")
@@ -41,7 +39,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect(http.request_count(zone.jwks_url)).to eq(2)
   end
 
-  it "4: a different kid on the same issuer reuses the cached jwks_uri without re-discovery" do
+  it "a different kid on the same issuer reuses the cached jwks_uri without re-discovery" do
     zone = ZoneFixture.new(kids: %w[kid-1 kid-2])
     http = zone.http_client
     ring = keyring(http)
@@ -53,26 +51,26 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect(http.request_count(zone.jwks_url)).to eq(1)
   end
 
-  it "5: a kid absent from the fetched JWKS raises a key-not-found error" do
+  it "a kid absent from the fetched JWKS raises a key-not-found error" do
     expect { keyring(zone.http_client).key(zone.issuer, "missing-kid", "RS256") }
       .to raise_error(Keycardai::OAuth::JWKSKeyNotFoundError)
   end
 
-  it "6: discovery returning no jwks_uri raises a discovery error" do
+  it "discovery returning no jwks_uri raises a discovery error" do
     http = zone.http_client(zone.metadata_url => -> { json_response({ "issuer" => zone.issuer }) })
 
     expect { keyring(http).key(zone.issuer, "kid-1", "RS256") }
       .to raise_error(Keycardai::OAuth::JWKSDiscoveryError)
   end
 
-  it "7: a non-2xx JWKS endpoint raises a fetch error" do
+  it "a non-2xx JWKS endpoint raises a fetch error" do
     http = zone.http_client(zone.jwks_url => -> { json_response({}, status: 503) })
 
     expect { keyring(http).key(zone.issuer, "kid-1", "RS256") }
       .to raise_error(Keycardai::OAuth::JWKSFetchError)
   end
 
-  it "8: a cross-origin jwks_uri is rejected before fetching keys" do
+  it "a cross-origin jwks_uri is rejected before fetching keys" do
     http = zone.http_client(
       zone.metadata_url => -> { json_response(zone.metadata(jwks_uri: "https://evil.test/jwks.json")) }
     )
@@ -82,7 +80,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect(http.requests).to eq([zone.metadata_url])
   end
 
-  it "9: concurrent cold-cache lookups for the same (issuer, kid, alg) trigger a single JWKS fetch" do
+  it "concurrent cold-cache lookups for the same (issuer, kid, alg) trigger a single JWKS fetch" do
     http = FakeHTTPClient.new do |url|
       sleep 0.05
       url == zone.metadata_url ? json_response(zone.metadata) : json_response(zone.jwks)
@@ -116,7 +114,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     end
   end
 
-  it "20: caps Retry-After at 60 seconds across kids" do
+  it "caps Retry-After at 60 seconds across kids" do
     zone = ZoneFixture.new(kids: %w[kid-1 kid-2])
     throttle = Keycardai::OAuth::HTTP::Response.new(status: 429, headers: { "Retry-After" => ["120"] }, body: "{}")
     replies = [throttle, json_response(zone.jwks)]
@@ -132,8 +130,8 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect(http.request_count(zone.jwks_url)).to eq(2)
   end
 
-  # Rows 14 to 19 (SDK-93): the per-jwks_uri key set and the refetch cooldown.
-  it "14: distinct unknown kids within the cooldown cause one JWKS fetch" do
+  # The per-jwks_uri key set and the refetch cooldown.
+  it "distinct unknown kids within the cooldown cause one JWKS fetch" do
     http = zone.http_client
     ring = keyring(http)
     ring.key(zone.issuer, "kid-1", "RS256")
@@ -145,7 +143,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect(http.request_count(zone.jwks_url)).to eq(1)
   end
 
-  it "15: a kid present in the cached key set imports with no fetch" do
+  it "a kid present in the cached key set imports with no fetch" do
     zone = ZoneFixture.new(kids: %w[kid-1 kid-2])
     http = zone.http_client
     ring = keyring(http)
@@ -154,7 +152,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect { ring.key(zone.issuer, "kid-2", "RS256") }.not_to change(http.requests, :size)
   end
 
-  it "16: a rotated-in kid is found once the cooldown has passed" do
+  it "a rotated-in kid is found once the cooldown has passed" do
     rotated = ZoneFixture.new(issuer: zone.issuer, kids: %w[kid-1 kid-2])
     current = { zone: zone }
     http = zone.http_client(zone.jwks_url => -> { json_response(current[:zone].jwks) })
@@ -168,7 +166,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect(http.request_count(zone.jwks_url)).to eq(2)
   end
 
-  it "17: concurrent misses for different kids share one JWKS fetch" do
+  it "concurrent misses for different kids share one JWKS fetch" do
     zone = ZoneFixture.new(kids: %w[a b c d])
     http = zone.http_client
     ring = keyring(http)
@@ -180,7 +178,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect(http.request_count(zone.jwks_url)).to eq(1)
   end
 
-  it "18: invalidate drops the cached key set so the next miss fetches" do
+  it "invalidate drops the cached key set so the next miss fetches" do
     http = zone.http_client
     ring = keyring(http)
     ring.key(zone.issuer, "kid-1", "RS256")
@@ -190,7 +188,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     expect(http.request_count(zone.jwks_url)).to eq(2)
   end
 
-  it "19: refetch_cooldown 0 fetches on every miss" do
+  it "refetch_cooldown 0 fetches on every miss" do
     http = zone.http_client
     ring = keyring(http, refetch_cooldown: 0)
     ring.key(zone.issuer, "kid-1", "RS256")
@@ -211,7 +209,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       end
     end
 
-    it "21: a JWKS holding an RSA key and an AKP (ML-DSA) key fetches, and k1 returns the RSA key" do
+    it "a JWKS holding an RSA key and an AKP (ML-DSA) key fetches, and k1 returns the RSA key" do
       zone = zone_with(akp_jwk)
 
       key = keyring(zone.http_client).key(zone.issuer, "k1", "RS256")
@@ -219,14 +217,14 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       expect(key.public_to_pem).to eq(zone.private_key.public_key.public_to_pem)
     end
 
-    it "22: a lookup for the AKP kid raises key-not-found, not a fetch error" do
+    it "a lookup for the AKP kid raises key-not-found, not a fetch error" do
       zone = zone_with(akp_jwk)
 
       expect { keyring(zone.http_client).key(zone.issuer, "k2", "RS256") }
         .to raise_error(Keycardai::OAuth::JWKSKeyNotFoundError)
     end
 
-    it "22: verifying a token whose header names the AKP kid fails with key-not-found, not a fetch error" do
+    it "verifying a token whose header names the AKP kid fails with key-not-found, not a fetch error" do
       zone = zone_with(akp_jwk)
       verifier = Keycardai::OAuth::JWTVerifier.new(issuers: zone.issuer, keyring: keyring(zone.http_client))
       token = zone.token({}, kid: "k1", header_overrides: { "kid" => "k2" })
@@ -234,7 +232,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       expect { verifier.verify(token) }.to raise_error(Keycardai::OAuth::JWKSKeyNotFoundError)
     end
 
-    it "22: an RS256-only verifier rejects an ML-DSA token even after its JWKS has been cached" do
+    it "an RS256-only verifier rejects an ML-DSA token even after its JWKS has been cached" do
       issuer = MLDSAVectors::DATA.fetch("trusted_issuer")
       zone = ZoneFixture.new(issuer: issuer)
       entries = [ml_dsa_jwk("ML-DSA-44"), *zone.jwks.fetch("keys")]
@@ -248,7 +246,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
         .to raise_error(Keycardai::OAuth::InvalidTokenError, /not allowed/)
     end
 
-    it "23: an unregistered kty, an OKP key, and an RSA entry missing n don't stop k1 from resolving" do
+    it "an unregistered kty, an OKP key, and an RSA entry missing n don't stop k1 from resolving" do
       zone = zone_with(
         { "kty" => "XYZ", "kid" => "k3" },
         { "kty" => "OKP", "crv" => "Ed25519", "kid" => "k4", "x" => "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" },
@@ -266,7 +264,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       expect(http.request_count(zone.jwks_url)).to eq(1)
     end
 
-    it "23a: an AKP entry does not hide a later RSA key without alg with the same kid" do
+    it "an AKP entry does not hide a later RSA key without alg with the same kid" do
       zone = ZoneFixture.new(kids: ["k1"])
       keys = [akp_jwk.merge("kid" => "k1"), zone.jwks.fetch("keys").first.except("alg")]
       http = zone.http_client(zone.jwks_url => -> { json_response({ "keys" => keys }) })
@@ -277,7 +275,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       expect(http.request_count(zone.jwks_url)).to eq(1)
     end
 
-    it "23b: RSA and ML-DSA tokens with the same kid verify using one shared JWKS fetch" do
+    it "RSA and ML-DSA tokens with the same kid verify using one shared JWKS fetch" do
       alg = "ML-DSA-44"
       require_ml_dsa(alg)
       issuer = MLDSAVectors::DATA.fetch("trusted_issuer")
@@ -296,7 +294,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       expect(http.request_count(zone.jwks_url)).to eq(1)
     end
 
-    it "23c: resolving a known kid for a different ML-DSA algorithm does not reuse the wrong key or refetch" do
+    it "resolving a known kid for a different ML-DSA algorithm does not reuse the wrong key or refetch" do
       require_ml_dsa("ML-DSA-44", "ML-DSA-65")
       zone = zone_with(akp_jwk)
       http = zone.http_client
@@ -307,7 +305,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
       expect(http.request_count(zone.jwks_url)).to eq(1)
     end
 
-    it "23d: a P-384 EC key without alg does not match ES256 or trigger another fetch" do
+    it "a P-384 EC key without alg does not match ES256 or trigger another fetch" do
       ec = OpenSSL::PKey::EC.generate("secp384r1")
       zone = zone_with(JWT::JWK.new(ec, kid: "k2").export.transform_keys(&:to_s))
       http = zone.http_client
@@ -319,7 +317,7 @@ RSpec.describe Keycardai::OAuth::JWKSKeyring do
     end
 
     %w[ML-DSA-44 ML-DSA-65 ML-DSA-87].each do |alg|
-      it "24: imports a public #{alg} AKP key with its declared algorithm" do
+      it "imports a public #{alg} AKP key with its declared algorithm" do
         require_ml_dsa(alg)
         jwk = ml_dsa_jwk(alg)
         zone = zone_with(jwk)

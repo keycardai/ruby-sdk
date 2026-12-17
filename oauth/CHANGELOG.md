@@ -63,7 +63,7 @@ WebIdentity, WorkloadIdentity with pluggable token sources), and AccessContext.
 
 
 - feat(keycardai-oauth): add RFC 7662 token introspection (#132)
-- Adds introspect_token to keycardai-oauth per keycard-sdk-spec token-introspection v1 (spec#100), and types introspection_endpoint and introspection_endpoint_auth_methods_supported on AuthorizationServerMetadata (ID-881).
+- Adds introspect_token to keycardai-oauth, and types introspection_endpoint and introspection_endpoint_auth_methods_supported on AuthorizationServerMetadata (ID-881).
 
 ## 0.17.1-keycardai-oauth (2026-11-26)
 
@@ -83,7 +83,7 @@ WebIdentity, WorkloadIdentity with pluggable token sources), and AccessContext.
 
 
 - feat(keycardai-oauth): bind metadata, challenges and audience to one resource identifier (#110)
-- Implements keycard-sdk-spec#151 for keycardai-oauth and keycardai-mcp. Refs SDK-14.
+- Refs SDK-14.
 
 ## 0.16.1-keycardai-oauth (2026-11-26)
 
@@ -91,7 +91,7 @@ WebIdentity, WorkloadIdentity with pluggable token sources), and AccessContext.
 - fix(keycardai-oauth): attach KEYCARD_CLIENT_ID to a discovered web identity credential (#125)
 - * fix(keycardai-oauth): attach KEYCARD_CLIENT_ID to a discovered web identity credential
 - Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
-- * docs: update credential discovery conformance counts for rows 23 and 24
+- * docs: update credential discovery conformance counts
 - Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
 - ---------
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
@@ -123,7 +123,7 @@ Co-authored-by: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.gith
 - feat(keycardai-oauth): bind credentials to the client credentials grant (#103)
 - * feat(keycardai-oauth): bind credentials to the client credentials grant
 - Co-Authored-By: Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>
-- * test(keycardai-oauth): cover row 4d without a request client_id
+- * test(keycardai-oauth): test WorkloadIdentity without a request client_id
 - * fix(keycardai-oauth): reject request client fields beside a configured assertion credential and resolve ClientSecret before discovery
 - ---------
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
@@ -150,7 +150,7 @@ leave their secrets out of inspect, to_s and pp. The token clients,
 DeviceAuthorizationClient, WebIdentity, WorkloadIdentity,
 PrivateKeyManager and JWTSigner show identifiers and the credential's
 class only. to_h, raw and the readers keep the values.
-- Refs SDK-126, keycard-sdk-spec#113.
+- Refs SDK-126.
 - (cherry picked from commit e7189b803d47384f4620b5799301b283fcb60cb2)
 - * fix(keycardai-oauth): keep client authentication values out of to_json
 - ClientAuthentication is not a persisted value, so to_json falls back to the printed form and a JSON log formatter never writes the client secret or assertion. to_h still returns the values.
@@ -162,7 +162,6 @@ class only. to_h, raw and the readers keep the values.
 
 - feat(keycardai-oauth): discover the application credential from the environment (SDK-6) (#99)
 - * feat(keycardai-oauth): discover the application credential from the environment (SDK-6)
-- Implements keycardai/keycard-sdk-spec credential-discovery.md v2
 - Refs SDK-6
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
 - * docs: count token revocation in the conformance summary
@@ -235,7 +234,7 @@ Co-authored-by: Larry Osakwe <23560354+Larry-Osakwe@users.noreply.github.com>
 
 - fix(keycardai-oauth): pass the explicit issuer to the device credential (#80)
 - When both issuer and metadata are given and match ignoring a trailing slash, DeviceAuthorizationClient now passes the issuer as supplied to the credential's client_authentication instead of metadata.issuer. A mismatch still raises ConfigurationError at construction.
-- Implements keycard-sdk-spec#140, specs/oauth-client/device-authorization.md unit row 35. SDK-124.
+- SDK-124.
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
@@ -276,7 +275,7 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
 - * docs: refresh bearer conformance example counts
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
-- * docs: count only row-numbered conformance examples
+- * docs: count conformance examples separately
 - ---------
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Larry Osakwe <larry@keycard.ai>
@@ -334,8 +333,6 @@ and ClientAuth.validate calls it when a credential responds to it, so
 refresh_authorization and DeviceAuthorizationClient.new raise
 ConfigurationError before any request, discovery included, when client_id
 is not set. Token exchange does not check.
-- Workload Identity spec-version 4 (rows 4d, 4e), Authorization Code with
-PKCE spec-version 8 (row 34), Device Authorization spec-version 5 (row 34).
 - Refs SDK-122
 - * fix(keycardai-oauth): check the credential before the challenge's resource metadata fetch
 - * docs(keycardai-oauth): name the WorkloadIdentity client_id requirement on every interactive grant
@@ -376,10 +373,6 @@ once, before the first wait and the first expiry check.
 - examples/device-authorization runs the flow against a zone, resumes
 after a DevicePollError, and refreshes the token for one resource.
 bin/selftest runs it against a stub zone.
-- Spec: device-authorization.md spec-version 4, unit rows 8 to 19, 21, 26
-to 29, and 31 to 33. Row 20 does not apply to Ruby (Divergences,
-"Cancellation in Ruby"). The example labelled "20 (Ruby)" checks the
-Ruby behavior instead.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * fix(keycardai-oauth): no poll after a cancel or expiry during the credential call or a late wait
 - wait_for_token checks for cancellation and expires_at again after the
@@ -388,7 +381,7 @@ checks expires_at again after each wait, so a wait that ends late does
 not send a poll after the device code expired.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * test(keycardai-oauth): slow_down increases add up across polls
-- Row 9 gets two cases with two slow_down responses, one in a row and one
+- Tests cover two slow_down responses, one in a row and one
 with authorization_pending between them. Each expects the interval to
 rise by 5 each time (RFC 8628 Section 3.5). A loop that resets the
 interval to authorization.interval + 5 fails both.
@@ -416,9 +409,6 @@ decompress is a ProtocolError with code invalid_response.
 - AuthorizationServerMetadata has a device_authorization_endpoint member.
 Every member but issuer now defaults to nil, so metadata built by hand
 with keywords keeps working. GrantType::DEVICE_CODE is the grant type.
-- Spec: device-authorization.md spec-version 4, unit rows 1 to 7, 22 to 25,
-29 (poll once), 30, and 31 and 32 (poll once and the device authorization
-request). authorization-server-discovery.md rows 9 and 10.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * fix(keycardai-oauth): read an empty verification_uri_complete as absent
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -447,7 +437,6 @@ ConfigurationErrors, raised before discovery or any request:
 - A call without client_id: used to raise ArgumentError for the missing
 keyword. It now raises ConfigurationError. An empty client_id used to be
 sent; it is now a ConfigurationError.
-- Spec: authorization-code-pkce.md spec-version 5, unit rows 15 and 16.
 - Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 - feat(keycardai-oauth): client authentication on credentials (#53)
 - * feat(keycardai-oauth): client authentication on credentials
@@ -464,10 +453,6 @@ one request, and never a grant parameter.
 - prepare_token_exchange_request uses the same form fields, and its params
 are unchanged. The method is optional, so a credential defined outside
 the gem keeps working without it.
-- Spec: base.md spec-version 5 (credential operations), client-secret.md
-row 7, web-identity.md rows 7 and 8, workload-identity.md rows 4b and 4c.
-WebIdentity requires client_id at construction, so row 8 fails there.
-Row 9 does not apply: WebIdentity has no audience_config.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * fix(keycardai-oauth): ClientAuthentication and ClientSecret inspect leave out secrets
 - headers and params hold a Basic header or a client assertion. Data's
@@ -495,8 +480,6 @@ invalid_response and the Zlib error as its cause. Any other status is an
 HTTPError for that status, without an OAuth error body. Other operations
 read the empty body as a malformed document and raise their own typed
 error.
-- Spec: device-authorization.md spec-version 4, poll once. Unit rows 31
-and 32 are tested with the device grant later in this stack.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * fix(keycardai-oauth): bound and type every NetHTTPClient failure
 - Every exception Net::HTTP raises for a failed connection or response
@@ -510,7 +493,7 @@ the connection and reading.
 when scope is present and is not a string.
 - Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - * fix(keycardai-oauth): a response body that ends early is a NetworkError
-- keycard-sdk-spec #109 makes a body that ends early a network error,
+- Treat a body that ends early as a network error,
 compressed or not. Net::HTTP returned a body shorter than its
 Content-Length without an error, because ignore_eof defaults to true.
 NetHTTPClient now sets it to false.
@@ -535,7 +518,6 @@ decoder reads the same value back.
 - Every Basic header goes through HTTP.basic_authorization: ClientSecret,
 TokenExchangeClient, ClientCredentialsClient, exchange_authorization_code,
 and refresh_authorization.
-- Spec: client-secret.md spec-version 3, unit row 8.
 - Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## 0.6.1-keycardai-oauth (2026-11-06)
@@ -550,7 +532,7 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
 
 - feat(keycardai-oauth): refresh a grant from the authorization-code flow (SDK-15) (#42)
-- Adds Keycardai::OAuth.refresh_authorization(issuer, refresh_token:, client_id:, client_secret:, resources:, scopes:), the refresh step from authorization-code-pkce.md spec-version 4. Client authentication follows exchange_authorization_code: HTTP Basic with no body client_id for a confidential client, body client_id for a public one. A rotated refresh_token comes back on the TokenResponse for the caller to store; invalid_grant raises OAuthError and means the user must authorize again.
+- Adds Keycardai::OAuth.refresh_authorization(issuer, refresh_token:, client_id:, client_secret:, resources:, scopes:), the refresh step. Client authentication follows exchange_authorization_code: HTTP Basic with no body client_id for a confidential client, body client_id for a public one. A rotated refresh_token comes back on the TokenResponse for the caller to store; invalid_grant raises OAuthError and means the user must authorize again.
 
 ## 0.5.1-keycardai-oauth (2026-09-17)
 
@@ -583,21 +565,19 @@ Co-authored-by: Claude Fable 5.1 <noreply@anthropic.com>
 
 
 - feat(keycardai-oauth): expire the cached token endpoint after discovery_ttl
-- ECO-366 Ruby leg, audited against keycard-sdk-spec's metadata-failures-are-not-sticky contract. The sticky-failure defect does not exist in Ruby: token-endpoint discovery stored outcomes with ||= under a mutex, so a raise cached nothing and an interrupted caller left nothing behind. The one gap was the endpoint being cached for the client lifetime; it is now cached for discovery_ttl (3600s default, the JWKS keyring's knob and default) with a clock: keyword mirroring TokenVerifier. No negative cache and no retryable field: the spec makes deterministic-failure caching optional and Ruby never stored failures, and retryability classification is ECO-360's Ruby leg. Conformance tests cover the spec's discovery rows on both clients via one shared example group.
+- ECO-366 Ruby leg. Token-endpoint discovery caches successful results for discovery_ttl (3600s by default) and accepts a clock: keyword like TokenVerifier. Failed or interrupted discovery is not cached. Retryability classification is tracked in ECO-360. Shared tests exercise discovery on both clients.
 
 ## 0.3.0-keycardai-oauth (2026-09-01)
 
 
 - feat(keycardai-oauth): UserInfo, typed OIDC discovery fields, multi-resource authorize (#29)
 - * feat(keycardai-oauth): UserInfo, typed OIDC discovery fields, multi-resource authorize
-- Three capabilities from the specs of record, at their current spec versions:
-authorization-server-discovery v2, userinfo, authorization-code-pkce v3.
 - Changed signatures, all in Keycardai::OAuth:
 -   build_authorize_url(..., resource: nil)  ->  build_authorize_url(..., resources: [])
   exchange_authorization_code(..., resource: nil)  ->  resource removed outright
   authenticate(..., resource: nil)  ->  authenticate(..., resources: [])
   AuthorizationServerMetadata gains userinfo_endpoint and end_session_endpoint
-- The single-resource arguments are removed, not deprecated, per spec-version 3.
+- The single-resource arguments are removed, not deprecated.
 Each entry of resources becomes its own RFC 8707 resource parameter on the
 authorize URL; the authorization server binds them into the code at authorize
 time, so the code exchange sends no resource at all.
@@ -612,9 +592,9 @@ and per-gem breaking-change scoping is unaudited, so this carries no
 breaking-change marker despite the changed signatures.
 - Co-Authored-By: Larry Osakwe <larry@keycard.ai>
 - * test(keycardai-oauth): pin the no-resources case, report the web-app gap
-- Row 3 now asserts a resource-less authorize URL carries no resource
+- Tests assert a resource-less authorize URL carries no resource
 parameter, and the conformance report summary names the unshipped
-web-app begin/complete rows the way it names the as-itself gap.
+web-app begin/complete flow alongside the as-itself gap.
 - ---------
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Larry Osakwe <larry@keycard.ai>
@@ -624,7 +604,7 @@ Co-authored-by: Larry-Osakwe <larryosak@gmail.com>
 
 
 - feat(keycardai-oauth): expose the caller identity claims on the auth context (#24)
-- Implements keycard-sdk-spec#44, which pins the auth-context identity
+- Clarifies the auth-context identity
 field set so the SDKs converge instead of each guessing.
 - AccessToken gains subject_profile (the sub_profile claim) and
 keycard_app_id, alongside the existing subject and client_id. The four
@@ -635,11 +615,10 @@ subject is the user on a user-present token and the application on an
 application token, and subject_profile distinguishes those two directly
 rather than leaving a consumer to infer it.
 - Both Keycard claims are absent from a non-Keycard token, so they return
-nil rather than raising, which the spec calls out as optional.
+nil rather than raising.
 - Named subject_profile rather than sub_profile for consistency with the
-existing subject accessor, which already reads sub. The spec treats
-casing and naming as expression, and Go reads sub as Subject.
-- Conformance row 4 in the bearer-middleware table now asserts the
+existing subject accessor, which already reads sub. Go also reads sub as Subject.
+- Bearer middleware tests assert the
 identity fields, plus an application-token case where subject equals
 keycard_app_id and a non-Keycard case where both are nil.
 
@@ -647,7 +626,7 @@ keycard_app_id and a non-Keycard case where both are nil.
 
 
 - feat(keycardai-oauth): authenticate loopback flow and challenge-driven entry (#7)
-- Completes specs/oauth-client/authorization-code-pkce.md with the
+- Adds the
 high-level convenience layer:
 - - authenticate: PKCE pair + CSRF state, authorize URL, shell-free
   browser launch (open / xdg-open / cmd start), single-shot loopback
@@ -661,9 +640,6 @@ high-level convenience layer:
 - Tested against a real loopback server with a fake browser driving the
 redirect (round trip, forged state, denied authorization, timeout).
 - feat(keycardai-oauth): AccessContext, exchange orchestration, TokenVerifier, multi-zone (#6)
-- Implements specs/delegated-access/access-context.md and
-specs/multi-zone-and-ops/multi-zone-support.md, completing the oauth
-core surface:
 - - AccessContext: throwing access(resource) with typed
   ResourceAccessError (global_error / resource_error / missing_token,
   available_resources carried), non-throwing getters, status, mutators
@@ -679,11 +655,9 @@ core surface:
   credential (exclusive with the raw pair, which now wraps into
   ClientSecret) and a per-call issuer; token-endpoint cache is keyed by
   issuer; credential-prepared params merge under caller overrides
-- Conformance suites cover the full 16-row AccessContext table and the
-6-row multi-zone table, plus orchestration coverage.
+- Tests cover AccessContext, multi-zone behavior, and orchestration.
 - feat(keycardai-oauth): application credentials (ClientSecret, WebIdentity, WorkloadIdentity) (#5)
-- Implements specs/application-credentials/{client-secret,web-identity,
-workload-identity}.md. The Credential interface is two methods:
+- The Credential interface is two methods:
 authorization_header(issuer:) and prepare_token_exchange_request.
 - - ClientSecret: client_secret_basic only; single pair or issuer-keyed
   multi-zone map; construction rejects empty ids/secrets/maps; unknown
@@ -704,12 +678,8 @@ authorization_header(issuer:) and prepare_token_exchange_request.
   validation), GCPMetadataTokenSource, FlyTokenSource (raw HTTP over
   the Fly Unix socket)
 - No deprecated EKS alias: Ruby is new and ships none; FileTokenSource
-covers the EKS contract. Conformance suites map to all three spec
-Testing tables (workload-identity row 10 n/a per the above).
+covers EKS token-file discovery.
 - feat(keycardai-oauth): DCR, PKCE primitives, authorize URL, code exchange (#4)
-- Implements specs/oauth-client/dynamic-client-registration.md and the
-primitive + building-block layers of
-specs/oauth-client/authorization-code-pkce.md:
 - - register_client: RFC 7591 registration with RFC-minimal request
   (only caller-supplied fields), additional_metadata bag with named
   fields winning, initial_access_token Bearer auth, typed RFC 7591
@@ -723,12 +693,8 @@ specs/oauth-client/authorization-code-pkce.md:
 - HTTP transport gains post_json; token-response parsing extracted to
   TokenRequests module functions shared by the standalone exchange
 - The high-level authenticate loopback flow (browser + callback server +
-state validation) is the next slice; the spec unit tables do not cover
-it. Conformance specs map one to one to both spec Testing tables.
+state validation) is the next slice.
 - feat(keycardai-oauth): discovery, client credentials, token exchange, impersonation (#3)
-- Implements specs/oauth-client/{authorization-server-discovery,
-client-credentials,token-exchange}.md and
-specs/delegated-access/impersonation.md:
 - - fetch_authorization_server_metadata: RFC 8414 discovery with issuer
   validation (issuer_mismatch), typed protocol errors, unknown fields
   preserved; JWKSKeyring now discovers through this operation
@@ -740,11 +706,7 @@ specs/delegated-access/impersonation.md:
 - impersonate: substitute-user exchange (vnd.kc.su+jwt unsigned subject
   token, no actor_token, resource required client-side)
 - ClientCredentialsClient: RFC 6749 4.4 grant on the same machinery
-- Conformance specs map one to one to all four spec Testing tables.
 - feat(keycardai-oauth): JWT/JWKS layer with conformance suites (#2)
-- Implements specs/jwt-jwks/jwks-caching.md and
-specs/jwt-jwks/jwt-signing-and-verification.md plus the shared
-foundations they need:
 - - Error taxonomy rooted at Keycardai::Error (configuration, network,
   HTTP, invalid-token, JWKS quartet)
 - Pluggable HTTP transport with a Net::HTTP default; no hidden retries
@@ -755,8 +717,4 @@ foundations they need:
   temporal claims caller-managed
 - JWTVerifier: fail-closed RFC 9068 verification, policy checks before
   key resolution, trusted-issuer allowlist, kid required, alg allowlist
-  with none always rejected, clock_skew default 0 (exact comparison,
-  the canonical behavior per the spec Divergences; the types-table 60s
-  default looks stale and will be raised upstream)
-- Conformance specs map one to one to the spec Testing tables; the two
-live-zone integration rows are deferred to the E2E phase.
+  with none always rejected, clock_skew default 0 (exact comparison).

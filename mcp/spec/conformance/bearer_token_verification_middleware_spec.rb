@@ -4,11 +4,7 @@ require "jwt"
 require "openssl"
 require_relative "../../../oauth/spec/support/ml_dsa_vectors"
 
-# Conformance suite for keycard-sdk-spec
-# specs/server-bearer-auth/bearer-token-verification-middleware.md
-# (spec-version 9). Each numbered example maps to a Unit Tests row;
-# rows exercising construction, resource binding, and audience verification use
-# a real TokenVerifier over in-memory zones.
+# Construction, binding, and audience checks use a real TokenVerifier over in-memory zones.
 RSpec.describe Keycardai::MCP::RequireBearerAuth do
   include MLDSAVectors
 
@@ -175,7 +171,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     end
 
     [true, false].each do |opt_in|
-      it "26: #{opt_in ? "accepts with" : "rejects without"} the allowlist in both construction paths" do
+      it "#{opt_in ? "accepts with" : "rejects without"} the allowlist in both construction paths" do
         require_ml_dsa("ML-DSA-65") if opt_in
         allow(Time).to receive(:now).and_return(ml_dsa_now)
         options = { zone_url: issuer, resource_identifier: audience, http_client: transport }
@@ -196,12 +192,12 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     end
   end
 
-  it "27: rejects a supplied verifier together with an allowlist at construction" do
+  it "rejects a supplied verifier together with an allowlist at construction" do
     expect { middleware(algorithms: []) }
       .to raise_error(Keycardai::OAuth::ConfigurationError, /supplied verifier/)
   end
 
-  it "1: a missing Authorization header yields 401 with a resource_metadata challenge" do
+  it "a missing Authorization header yields 401 with a resource_metadata challenge" do
     gated = described_class.new(probe, verifier: real_verifier(resource_identifier: "https://tool.example.com/mcp"))
 
     status, headers, = gated.call(rack_env(path: "/mcp"))
@@ -212,19 +208,19 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(probe.ran?).to be(false)
   end
 
-  it "2: a header that is not two parts yields 400" do
+  it "a header that is not two parts yields 400" do
     expect(middleware.call(rack_env(headers: { "Authorization" => "Bearer" })).first).to eq(400)
     expect(middleware.call(rack_env(headers: { "Authorization" => "Bearer a b" })).first).to eq(400)
   end
 
-  it "3: a non-bearer scheme yields 401 invalid_token" do
+  it "a non-bearer scheme yields 401 invalid_token" do
     status, headers, = middleware.call(rack_env(headers: { "Authorization" => "Basic abc" }))
 
     expect(status).to eq(401)
     expect(headers["www-authenticate"]).to include('error="invalid_token"')
   end
 
-  it "4: a valid token proceeds with the auth context exposing the caller's identity, scopes, and expiry" do
+  it "a valid token proceeds with the auth context exposing the caller's identity, scopes, and expiry" do
     status, = middleware.call(rack_env(headers: { "Authorization" => "Bearer at_valid" }))
 
     expect(status).to eq(200)
@@ -238,7 +234,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(info.audiences).to eq(["https://tool.example.com"])
   end
 
-  it "4a: an application token reports subject_profile app, with subject equal to keycard_app_id" do
+  it "an application token reports subject_profile app, with subject equal to keycard_app_id" do
     app_token = access_token(token: "at_app", sub: "app_abc", sub_profile: "app", keycard_app_id: "app_abc")
     gated = described_class.new(probe, verifier: FakeVerifier.new("at_app" => app_token))
 
@@ -249,7 +245,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(info.subject).to eq(info.keycard_app_id)
   end
 
-  it "4b: the Keycard claims are optional, so a non-Keycard token reports them as nil" do
+  it "the Keycard claims are optional, so a non-Keycard token reports them as nil" do
     plain = access_token(token: "at_plain", sub_profile: nil, keycard_app_id: nil)
     gated = described_class.new(probe, verifier: FakeVerifier.new("at_plain" => plain))
 
@@ -273,7 +269,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       JWT.encode(claims, zone_key, "RS256", { "kid" => "kid-1" })
     end
 
-    it "4a: exposes all audiences and the complete actor chain" do
+    it "exposes all audiences and the complete actor chain" do
       actor = { "sub" => "actor", "act" => { "sub" => "previous" } }
       token = signed_caller_token(%w[resource-a resource-b], act: actor)
 
@@ -285,7 +281,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(claims["act"]).to eq(actor)
     end
 
-    it "4b: exposes a string audience as a one-element array" do
+    it "exposes a string audience as a one-element array" do
       token = signed_caller_token("resource-a")
 
       status, = gated.call(rack_env(headers: { "Authorization" => "Bearer #{token}" }))
@@ -295,7 +291,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     end
   end
 
-  it "5: an invalid token yields 401 invalid_token" do
+  it "an invalid token yields 401 invalid_token" do
     status, headers, = middleware.call(rack_env(headers: { "Authorization" => "Bearer at_bogus" }))
 
     expect(status).to eq(401)
@@ -303,7 +299,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(probe.ran?).to be(false)
   end
 
-  it "6: a valid token missing a required scope yields 403 insufficient_scope" do
+  it "a valid token missing a required scope yields 403 insufficient_scope" do
     gated = middleware(required_scopes: %w[mcp:tools admin])
 
     status, headers, = gated.call(rack_env(headers: { "Authorization" => "Bearer at_valid" }))
@@ -313,7 +309,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(probe.ran?).to be(false)
   end
 
-  it "7: constructing without an identifier or audience mode warns once naming resource_identifier " \
+  it "constructing without an identifier or audience mode warns once naming resource_identifier " \
      "and retains legacy audience acceptance" do
     unbound = nil
     expect { unbound = real_verifier }
@@ -326,7 +322,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(Keycardai::MCP.auth_info(probe.seen_env).audiences).to eq(["https://other.example.com"])
   end
 
-  it "8: resource_identifier emits no warning and rejects a same-zone token for another resource" do
+  it "resource_identifier emits no warning and rejects a same-zone token for another resource" do
     bound = nil
     expect { bound = real_verifier(resource_identifier: "https://api.example.com/mcp") }.not_to output.to_stderr
     gated = described_class.new(probe, verifier: bound)
@@ -359,7 +355,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     end
   end
 
-  it "8e: multi_resource with an explicitly empty audiences list raises at construction without warning" do
+  it "multi_resource with an explicitly empty audiences list raises at construction without warning" do
     expect do
       expect { real_verifier(multi_resource: true, audiences: []) }
         .to raise_error(Keycardai::OAuth::ConfigurationError, /audiences/)
@@ -371,7 +367,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     end.not_to output.to_stderr
   end
 
-  it "8f: multi_resource with audiences omits resource_metadata on 401 and emits no warning" do
+  it "multi_resource with audiences omits resource_metadata on 401 and emits no warning" do
     bound = nil
     expect do
       bound = real_verifier(multi_resource: true, audiences: %w[resource-a resource-b])
@@ -389,7 +385,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(bad_headers["www-authenticate"]).not_to include("resource_metadata=")
   end
 
-  it "8g: allow_any_audience accepts another resource, rejects invalid signature without resource_metadata" do
+  it "allow_any_audience accepts another resource, rejects invalid signature without resource_metadata" do
     bound = nil
     expect { bound = real_verifier(allow_any_audience: true) }.not_to output.to_stderr
     gated = described_class.new(probe, verifier: bound)
@@ -404,7 +400,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(bad_headers["www-authenticate"]).not_to include("resource_metadata=")
   end
 
-  it "8h: URN resource_identifier enforces exact aud match and omits resource_metadata" do
+  it "URN resource_identifier enforces exact aud match and omits resource_metadata" do
     bound = nil
     expect { bound = real_verifier(resource_identifier: "urn:example:service") }.not_to output.to_stderr
     gated = described_class.new(probe, verifier: bound)
@@ -422,7 +418,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(bad_headers["www-authenticate"]).not_to include("resource_metadata=")
   end
 
-  it "12: anonymous request to configured path through TLS-terminating HTTP proxy advertises configured metadata URL" do
+  it "anonymous request to configured path through TLS-terminating HTTP proxy advertises configured metadata URL" do
     gated = described_class.new(probe, verifier: real_verifier(resource_identifier: "https://api.example.com/mcp"))
 
     status, headers, = gated.call(rack_env(path: "/mcp", scheme: "http", host: "internal"))
@@ -432,7 +428,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       .to eq('Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource/mcp"')
   end
 
-  it "12a: anonymous requests to non-matching path or query omit resource_metadata" do
+  it "anonymous requests to non-matching path or query omit resource_metadata" do
     gated = described_class.new(probe, verifier: real_verifier(resource_identifier: "https://api.example.com/mcp"))
 
     status1, headers1, = gated.call(rack_env(path: "/tools", scheme: "http", host: "internal"))
@@ -444,7 +440,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(headers2["www-authenticate"]).not_to include("resource_metadata=")
   end
 
-  it "12b: bare origin resource_identifier matches / for challenge but rejects trailing-slash aud" do
+  it "bare origin resource_identifier matches / for challenge but rejects trailing-slash aud" do
     gated = described_class.new(probe, verifier: real_verifier(resource_identifier: "https://api.example.com"))
 
     anon_status, anon_headers, = gated.call(rack_env(path: "/"))
@@ -461,7 +457,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     )
   end
 
-  it "12c: spoofed Host and X-Forwarded-* headers do not alter the advertised metadata URL" do
+  it "spoofed Host and X-Forwarded-* headers do not alter the advertised metadata URL" do
     gated = described_class.new(probe, verifier: real_verifier(resource_identifier: "https://api.example.com/mcp"))
 
     status, headers, = gated.call(rack_env(
@@ -478,7 +474,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       .to eq('Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource/mcp"')
   end
 
-  it "12d: mounted handler compares path before in-app mount stripping (SCRIPT_NAME + PATH_INFO)" do
+  it "mounted handler compares path before in-app mount stripping (SCRIPT_NAME + PATH_INFO)" do
     gated = described_class.new(probe, verifier: real_verifier(resource_identifier: "https://api.example.com/app/mcp"))
 
     status, headers, = gated.call(rack_env(script_name: "/app", path: "/mcp"))
@@ -488,13 +484,13 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       .to eq('Bearer resource_metadata="https://api.example.com/.well-known/oauth-protected-resource/app/mcp"')
   end
 
-  it "13: combining resource_identifier and allow_any_audience raises ConfigurationError" do
+  it "combining resource_identifier and allow_any_audience raises ConfigurationError" do
     expect do
       real_verifier(resource_identifier: "https://api.example.com/mcp", allow_any_audience: true)
     end.to raise_error(Keycardai::OAuth::ConfigurationError)
   end
 
-  it "14: legacy audience list without multi_resource warns once naming resource_identifier " \
+  it "legacy audience list without multi_resource warns once naming resource_identifier " \
      "and retains audience check and legacy challenge" do
     bound = nil
     expect { bound = real_verifier(audiences: %w[resource-a resource-b]) }
@@ -512,7 +508,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(bad_status).to eq(401)
   end
 
-  it "14a: legacy scalar audience without explicit mode warns once naming resource_identifier " \
+  it "legacy scalar audience without explicit mode warns once naming resource_identifier " \
      "and retains scalar check and legacy challenge" do
     bound = nil
     expect { bound = real_verifier(audiences: "https://api.example.com/mcp") }
@@ -528,14 +524,14 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     expect(bad_status).to eq(401)
   end
 
-  it "14b: multi_resource: true with scalar or zone map audiences raises ConfigurationError" do
+  it "multi_resource: true with scalar or zone map audiences raises ConfigurationError" do
     expect { real_verifier(multi_resource: true, audiences: "https://api.example.com/mcp") }
       .to raise_error(Keycardai::OAuth::ConfigurationError)
     expect { real_verifier(multi_resource: true, audiences: { "a" => "https://api.example.com/a" }) }
       .to raise_error(Keycardai::OAuth::ConfigurationError)
   end
 
-  it "15: valid token for configured HTTPS resource_identifier proceeds over internal HTTP proxy" do
+  it "valid token for configured HTTPS resource_identifier proceeds over internal HTTP proxy" do
     gated = described_class.new(probe, verifier: real_verifier(resource_identifier: "https://api.example.com/mcp"))
     token = token_with_audience("https://api.example.com/mcp")
 
@@ -592,7 +588,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(probe.ran?).to be(false)
     end
 
-    it "16: resolves zone without a token for anonymous challenge and verifies zone token without warning" do
+    it "resolves zone without a token for anonymous challenge and verifies zone token without warning" do
       gated = nil
       expect { gated = per_zone_middleware }.not_to output.to_stderr
 
@@ -608,7 +604,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(probe.ran?).to be(true)
     end
 
-    it "16a: zone a token with zone b audience yields 401 invalid_token with zone a metadata URL" do
+    it "zone a token with zone b audience yields 401 invalid_token with zone a metadata URL" do
       gated = per_zone_middleware
       wrong_aud = token_with_audience("https://api.example.com/b/mcp",
                                       issuer: zone_a_issuer, key: zone_a_key, kid: "kid-a")
@@ -623,7 +619,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(headers["www-authenticate"]).not_to include("/b/mcp")
     end
 
-    it "16b: resource_identifiers_by_zone with resource_identifier or allow_any_audience raises ConfigurationError" do
+    it "resource_identifiers_by_zone with resource_identifier or allow_any_audience raises ConfigurationError" do
       expect do
         Keycardai::OAuth::TokenVerifier.new(
           issuer: base_issuer,
@@ -643,7 +639,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       end.to raise_error(Keycardai::OAuth::ConfigurationError)
     end
 
-    it "16c: unresolved or unconfigured zone fails closed with 401 and no resource_metadata" do
+    it "unresolved or unconfigured zone fails closed with 401 and no resource_metadata" do
       gated = per_zone_middleware
 
       none_status, none_headers, = gated.call(rack_env(path: "/other"))
@@ -655,7 +651,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(unknown_headers["www-authenticate"]).to eq("Bearer")
     end
 
-    it "16d: per-zone mode with a token-only resolver raises ConfigurationError at construction" do
+    it "per-zone mode with a token-only resolver raises ConfigurationError at construction" do
       token_only = ->(_env, _token) { "a" }
 
       expect { per_zone_middleware(resolver: token_only) }
@@ -683,7 +679,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
     let(:shared_url) { "https://api.example.com/mcp" }
     let(:shared_zone_map) { { "a" => shared_url, "b" => shared_url } }
 
-    it "17: advertises shared metadata URL anonymously and verifies tokens from both zones without warning" do
+    it "advertises shared metadata URL anonymously and verifies tokens from both zones without warning" do
       verifier = nil
       expect do
         verifier = Keycardai::OAuth::TokenVerifier.new(
@@ -709,7 +705,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(status_b).to eq(200)
     end
 
-    it "17a: shared discovery with differing zone identifiers raises ConfigurationError" do
+    it "shared discovery with differing zone identifiers raises ConfigurationError" do
       expect do
         Keycardai::OAuth::TokenVerifier.new(
           issuer: base_issuer,
@@ -745,7 +741,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       middleware(introspect: true, credential: credential, http_client: http, **options)
     end
 
-    it "18: calls introspection with the presented token and the owning Application credential" do
+    it "calls introspection with the presented token and the owning Application credential" do
       status, = gate.call(bearer_env(token))
 
       expect(status).to eq(200)
@@ -759,7 +755,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(Keycardai::MCP.auth_info(probe.seen_env).client_id).to eq("client_abc")
     end
 
-    it "19: returns an invalid_token challenge with resource metadata for an inactive token" do
+    it "returns an invalid_token challenge with resource metadata for an inactive token" do
       http = introspection_http { http_json({ "active" => false }) }
       env = bearer_env(token)
       status, headers, = gate(http_client: http).call(env)
@@ -784,7 +780,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       end
     end
 
-    it "20: returns an unchallenged 503 for transport, HTTP, metadata, OAuth, and malformed-response failures" do
+    it "returns an unchallenged 503 for transport, HTTP, metadata, OAuth, and malformed-response failures" do
       clients = [
         introspection_http { raise Keycardai::OAuth::NetworkError, "connection refused" },
         introspection_http { http_json({}, status: 502) },
@@ -807,14 +803,14 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(body.join).to eq('{"error":"temporarily_unavailable"}')
     end
 
-    it "21: skips introspection for an invalid token and when introspect is omitted or false" do
+    it "skips introspection for an invalid token and when introspect is omitted or false" do
       expect(gate.call(bearer_env(foreign_resource_token)).first).to eq(401)
       expect(middleware(http_client: http).call(bearer_env(token)).first).to eq(200)
       expect(gate(introspect: false).call(bearer_env(token)).first).to eq(200)
       expect(http.calls).to be_empty
     end
 
-    it "22: checks the same token twice and denies it after it becomes inactive" do
+    it "checks the same token twice and denies it after it becomes inactive" do
       results = [true, false]
       http = introspection_http { http_json({ "active" => results.shift }) }
       gated = gate(http_client: http)
@@ -825,7 +821,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(http.calls.count { |call| call.verb == :get }).to eq(1)
     end
 
-    it "23: rejects missing, non-client-authenticating, and unscoped multi-zone credentials at construction" do
+    it "rejects missing, non-client-authenticating, and unscoped multi-zone credentials at construction" do
       [nil, Object.new].each do |value|
         expect { gate(credential: value) }.to raise_error(Keycardai::OAuth::ConfigurationError, /client authentication/)
       end
@@ -835,7 +831,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(http.calls).to be_empty
     end
 
-    it "24: picks credentials by verified issuer and returns an unchallenged 503 for an unconfigured zone" do
+    it "picks credentials by verified issuer and returns an unchallenged 503 for an unconfigured zone" do
       multi = real_verifier(issuers: [zone_issuer, zone_a_issuer, zone_b_issuer], resource_identifier: resource)
       zoned = Keycardai::OAuth::ClientSecret.new(zone_issuer => %w[owner secret], zone_a_issuer => %w[owner-a secret-a])
       gated = described_class.new(probe, verifier: multi, introspect: true, credential: zoned, http_client: http)
@@ -892,7 +888,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(http.calls.map(&:verb)).to eq([:get])
     end
 
-    it "25: returns insufficient_scope after active introspection when a required scope is missing" do
+    it "returns insufficient_scope after active introspection when a required scope is missing" do
       status, headers, = gate(required_scopes: ["mcp:admin"]).call(bearer_env(token))
 
       expect(status).to eq(403)
@@ -901,7 +897,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(probe.ran?).to be(false)
     end
 
-    it "25a: returns invalid_token for an inactive token missing a required scope" do
+    it "returns invalid_token for an inactive token missing a required scope" do
       http = introspection_http { http_json({ "active" => false }) }
       status, headers, = gate(http_client: http, required_scopes: ["mcp:admin"]).call(bearer_env(token))
 
@@ -911,7 +907,7 @@ RSpec.describe Keycardai::MCP::RequireBearerAuth do
       expect(probe.ran?).to be(false)
     end
 
-    it "25b: returns an unchallenged 503 when introspection fails for a token missing a required scope" do
+    it "returns an unchallenged 503 when introspection fails for a token missing a required scope" do
       http = introspection_http { http_json({}, status: 500) }
       gated = gate(http_client: http, required_scopes: ["mcp:admin"])
 

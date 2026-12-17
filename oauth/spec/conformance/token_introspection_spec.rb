@@ -2,7 +2,6 @@
 
 require "tmpdir"
 
-# Conformance suite for keycard-sdk-spec specs/oauth-client/token-introspection.md.
 RSpec.describe Keycardai::OAuth do
   let(:issuer) { "https://zone.test" }
   let(:discovery_url) { "#{issuer}/.well-known/oauth-authorization-server" }
@@ -25,7 +24,7 @@ RSpec.describe Keycardai::OAuth do
     described_class.introspect_token(zone, token: token, credential: credential, http_client: client, **options)
   end
 
-  it "1: POSTs the token to the discovered endpoint with HTTP Basic authentication" do
+  it "POSTs the token to the discovered endpoint with HTTP Basic authentication" do
     introspect(timeout: 4)
 
     expect(http.requests).to eq([discovery_url, endpoint])
@@ -36,7 +35,7 @@ RSpec.describe Keycardai::OAuth do
     expect(call.headers.fetch("Authorization")).to eq("Basic #{["id%3Avalue:test-secret"].pack("m0")}")
   end
 
-  it "2: sends credential fields and headers and signs the assertion for the zone issuer" do
+  it "sends credential fields and headers and signs the assertion for the zone issuer" do
     Dir.mktmpdir do |dir|
       signer = described_class::WebIdentity.new(client_id: "web-client", storage_dir: dir)
       credential = Object.new
@@ -58,7 +57,7 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "3: exposes the standard access token claims and splits the wire scope" do
+  it "exposes the standard access token claims and splits the wire scope" do
     claims = { active: true, token_type: "Bearer", iss: issuer, sub: "user-1", client_id: "client-1",
                aud: %w[resource-1 resource-2], scope: "read write", sid: "session-1", jti: "token-1",
                iat: 1_731_000_000, exp: 1_731_003_600 }
@@ -70,20 +69,20 @@ RSpec.describe Keycardai::OAuth do
     expect(result).to have_attributes(**claims, scope: %w[read write])
   end
 
-  it "4: returns an inactive result without claims or an error" do
+  it "returns an inactive result without claims or an error" do
     result = introspect
 
     expect(result).to have_attributes(active: false, token_type: nil, scope: nil, raw: { "active" => false })
   end
 
-  it "5: requires the advertised introspection endpoint without guessing a path" do
+  it "requires the advertised introspection endpoint without guessing a path" do
     client = FakeHTTPClient.new { json_response({ "issuer" => issuer }) }
 
     expect { introspect(client: client) }.to raise_error(described_class::ConfigurationError, /introspection_endpoint/)
     expect(client.requests).to eq([discovery_url])
   end
 
-  it "6: preserves authorization-server errors, status, and retryability" do
+  it "preserves authorization-server errors, status, and retryability" do
     [[401, "invalid_client", false], [400, "invalid_request", true]].each do |status, code, retryable|
       client = FakeHTTPClient.new do
         json_response({ "error" => code, "error_description" => "server detail" }, status: status)
@@ -97,7 +96,7 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "7: returns retryable errors for transport failures and 5xx responses without retrying" do
+  it "returns retryable errors for transport failures and 5xx responses without retrying" do
     network_error = described_class::NetworkError
     failures = [
       [-> { raise network_error, "connection refused" }, network_error],
@@ -114,7 +113,7 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "8: rejects empty, malformed, and invalid JSON responses with invalid_response" do
+  it "rejects empty, malformed, and invalid JSON responses with invalid_response" do
     ["", "not JSON", "[]", "{}", '{"active":null}', '{"active":"false"}', '{"active":1}'].each do |body|
       client = FakeHTTPClient.new { response.with(body: body) }
 
@@ -125,7 +124,7 @@ RSpec.describe Keycardai::OAuth do
     end
   end
 
-  it "9: requests a fresh result each time the same token is checked" do
+  it "requests a fresh result each time the same token is checked" do
     active = true
     client = FakeHTTPClient.new { json_response({ active: active }) }
 
@@ -135,12 +134,12 @@ RSpec.describe Keycardai::OAuth do
     expect(client.requests).to eq([endpoint, endpoint])
   end
 
-  it "10: uses supplied metadata without discovery" do
+  it "uses supplied metadata without discovery" do
     expect(introspect(nil, metadata: metadata).active).to be(false)
     expect(http.requests).to eq([endpoint])
   end
 
-  it "11: rejects a missing or incapable credential before making any request" do
+  it "rejects a missing or incapable credential before making any request" do
     expect { introspect(credential: nil) }
       .to raise_error(described_class::ConfigurationError, "token introspection requires a credential")
     expect { introspect(credential: Object.new) }
@@ -148,14 +147,14 @@ RSpec.describe Keycardai::OAuth do
     expect(http.requests).to be_empty
   end
 
-  it "12: rejects an empty or missing token before making any request" do
+  it "rejects an empty or missing token before making any request" do
     ["", nil].each do |token|
       expect { introspect(token: token) }.to raise_error(described_class::ConfigurationError, /token/)
     end
     expect(http.requests).to be_empty
   end
 
-  it "13: types the issuer and preserves unknown claims" do
+  it "types the issuer and preserves unknown claims" do
     claims = { "active" => true, "iss" => issuer, "act" => { "sub" => "actor" }, "sub_profile" => "user" }
     client = FakeHTTPClient.new { json_response(claims) }
 
@@ -167,7 +166,7 @@ RSpec.describe Keycardai::OAuth do
     expect(result.raw).to eq(claims)
   end
 
-  it "14: returns an active refresh token without defaulting token_type" do
+  it "returns an active refresh token without defaulting token_type" do
     client = FakeHTTPClient.new { json_response({ "active" => true, "aud" => issuer, "sid" => "session-1" }) }
 
     result = introspect(nil, client: client, metadata: metadata)
@@ -176,7 +175,7 @@ RSpec.describe Keycardai::OAuth do
     expect(result.raw).not_to have_key("token_type")
   end
 
-  it "15: sends a supplied token type hint unchanged and omits it otherwise" do
+  it "sends a supplied token type hint unchanged and omits it otherwise" do
     introspect(token_type_hint: "Custom-Hint")
     introspect
 
@@ -185,14 +184,14 @@ RSpec.describe Keycardai::OAuth do
     expect(forms.last).not_to have_key("token_type_hint")
   end
 
-  it "5a: does not send credentials to a non-loopback HTTP endpoint supplied in metadata" do
+  it "does not send credentials to a non-loopback HTTP endpoint supplied in metadata" do
     insecure = metadata.with(introspection_endpoint: "http://zone.test/introspect")
 
     expect { introspect(nil, metadata: insecure) }.to raise_error(described_class::ConfigurationError, /HTTPS/)
     expect(http.requests).to be_empty
   end
 
-  it "5a: rejects a non-loopback HTTP issuer before discovery or introspection" do
+  it "rejects a non-loopback HTTP issuer before discovery or introspection" do
     insecure = metadata.with(issuer: "http://zone.test")
 
     expect { introspect(insecure.issuer) }.to raise_error(described_class::ConfigurationError, /HTTPS/)
@@ -204,7 +203,7 @@ RSpec.describe Keycardai::OAuth do
     context "with issuer #{loopback_issuer}" do
       let(:issuer) { loopback_issuer }
 
-      it "5b: sends the introspection request to the advertised loopback endpoint" do
+      it "sends the introspection request to the advertised loopback endpoint" do
         expect(introspect.active).to be(false)
         expect(http.requests).to eq([discovery_url, endpoint])
         expect(http.calls.last.verb).to eq(:post)

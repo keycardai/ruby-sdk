@@ -182,9 +182,7 @@ module Keycardai
     end
     private_constant :PlacementMethod
 
-    # Validates a token response and builds its TokenPresentation, by the
-    # rules of keycard-sdk-spec oauth-client/credential-placement.md. Not
-    # public API.
+    # Validates a token response and builds its TokenPresentation. Not public API.
     module CredentialPlacement
       TYPES = {
         "bearer" => "Bearer", "basic" => "Basic",

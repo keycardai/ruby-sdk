@@ -25,13 +25,13 @@ token per resource into an AccessContext. Wraps no MCP SDK.
 
 
 - feat(keycardai-mcp): token introspection in the bearer middleware (#134)
-- Adds the opt-in introspect option and application credential to the keycardai-mcp bearer gate per bearer-token-verification-middleware spec-version 8 (spec#101, ID-882).
+- Adds the opt-in introspect option and application credential to the keycardai-mcp bearer gate (ID-882).
 
 ## 0.2.0-keycardai-mcp (2026-11-26)
 
 
 - feat(keycardai-mcp): bind metadata, challenges and gating to one resource identifier (#128)
-- Requires keycardai-oauth >= 0.17.0 for ResourceBinding. Implements keycard-sdk-spec#151 (Refs SDK-14).
+- Requires keycardai-oauth >= 0.17.0 for ResourceBinding. Refs SDK-14.
 
 ## 0.1.5-keycardai-mcp (2026-11-26)
 
@@ -71,8 +71,7 @@ Co-authored-by: Larry Osakwe <>
 - fix(keycardai-mcp): retire the 2025-03-26 metadata rewrites (SDK-3) (#37)
 - MetadataApp no longer rewrites authorization_servers to the request origin
 for MCP-Protocol-Version: 2025-03-26 and no longer appends resource=<origin>
-to the proxied authorization_endpoint. Both documents match keycard-sdk-spec
-oauth-metadata-endpoints spec-version 2.
+to the proxied authorization_endpoint.
 - Co-authored-by: devin-ai-keycard <devin-ai@keycard.ai>
 Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
@@ -80,10 +79,6 @@ Co-authored-by: Larry Osakwe <larry@keycard.ai>
 
 
 - feat(keycardai-mcp): Rack bearer middleware, metadata endpoints, AuthProvider grant (#8)
-- Phase 2: the MCP server integration at the Rack seam, implementing
-specs/server-bearer-auth/{bearer-token-verification-middleware,
-oauth-metadata-endpoints,route-level-auth-gating}.md and
-specs/delegated-access/grant-decorator.md:
 - - RequireBearerAuth: fail-closed Rack middleware; 401 RFC 6750
   challenge with the RFC 9728 resource_metadata URL, 400 on malformed
   headers, 401 invalid_token on non-bearer schemes (TS/Go position),
@@ -102,6 +97,5 @@ specs/delegated-access/grant-decorator.md:
   errors, and merges stacked grants into one AccessContext;
   exchange_tokens + exchange_tokens_for_zone
 - Env accessors Keycardai::MCP.auth_info / .access_context
-- No MCP SDK dependency, per the plan: compatibility with the official
-mcp gem is proven by the phase 4 example server. Conformance suites map
-to all four spec Testing tables (28 examples).
+- No MCP SDK dependency. The example server tests compatibility with the
+official mcp gem; the conformance suites contain 28 examples.

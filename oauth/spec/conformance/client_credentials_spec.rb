@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-# Conformance suite for keycard-sdk-spec specs/oauth-client/client-credentials.md.
-# Each example maps to a row of the spec's Unit Tests table.
 RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
   let(:zone) { ZoneFixture.new }
   let(:assertion_type) { "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" }
@@ -27,36 +25,36 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
     subject.request_token(scope: "read")
   end
 
-  include_examples "token-endpoint discovery is not sticky", %w[7 8 9 10 11 12]
-  include_examples "supplied token metadata", 13
+  include_examples "token-endpoint discovery is not sticky"
+  include_examples "supplied token metadata"
 
   def expect_supplied_authentication(credential, issuer)
     expect(credential).to receive(:client_authentication).with(issuer: issuer, endpoint: supplied_endpoint)
                                                          .and_call_original
   end
 
-  it "1: a request with a scope sets grant_type=client_credentials and scope in the body" do
+  it "a request with a scope sets grant_type=client_credentials and scope in the body" do
     http = token_http
     client(http).request_token(scope: "read")
 
     expect(token_call(http).params).to include("grant_type" => "client_credentials", "scope" => "read")
   end
 
-  it "2: a resource is form-encoded in the body" do
+  it "a resource is form-encoded in the body" do
     http = token_http
     client(http).request_token(resource: "https://api.acme.test")
 
     expect(token_call(http).params).to include("resource" => "https://api.acme.test")
   end
 
-  it "3: a shared-secret client sends an HTTP Basic Authorization header" do
+  it "a shared-secret client sends an HTTP Basic Authorization header" do
     http = token_http
     client(http, client_id: "cid", client_secret: "csecret").request_token
 
     expect(token_call(http).headers["Authorization"]).to eq("Basic #{["cid:csecret"].pack("m0")}")
   end
 
-  it "4: client_assertion and client_assertion_type are form-encoded in the body" do
+  it "client_assertion and client_assertion_type are form-encoded in the body" do
     http = token_http
     client(http).request_token(
       client_assertion: "assertion-jwt",
@@ -69,7 +67,7 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
     )
   end
 
-  it "4a: client_assertion, client_assertion_type, and client_id are form-encoded with no Basic header" do
+  it "client_assertion, client_assertion_type, and client_id are form-encoded with no Basic header" do
     http = token_http
     client(http).request_token(
       client_assertion: "assertion-jwt",
@@ -87,7 +85,7 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
   end
 
   ["app_123", nil].each do |id|
-    it "4b: applies a configured workload assertion (client_id: #{id.inspect})" do
+    it "applies a configured workload assertion (client_id: #{id.inspect})" do
       http = token_http
       credential = Keycardai::OAuth::WorkloadIdentity.new(source: -> { "platform-token" }, client_id: id)
       allow(credential).to receive(:client_authentication).and_call_original
@@ -106,7 +104,7 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
     end
   end
 
-  it "4c: rejects a credential with separate Basic shorthand at construction" do
+  it "rejects a credential with separate Basic shorthand at construction" do
     http = token_http
     credential = Keycardai::OAuth::ClientSecret.new("configured", "secret")
 
@@ -126,7 +124,7 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
   end
 
   [Keycardai::OAuth::ClientSecret, Keycardai::OAuth::WorkloadIdentity].product(["request-id", nil]).each do |type, id|
-    it "4d: bypasses configured #{type.name.split("::").last} for an explicit assertion (client_id: #{id.inspect})" do
+    it "bypasses configured #{type.name.split("::").last} for an explicit assertion (client_id: #{id.inspect})" do
       http = token_http
       credential = instance_double(type)
       expect(credential).not_to receive(:client_authentication)
@@ -181,7 +179,7 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
     expect(call.headers).not_to have_key("Authorization")
   end
 
-  it "5: parses a 2xx token response" do
+  it "parses a 2xx token response" do
     response = client(token_http).request_token
 
     expect(response).to have_attributes(
@@ -208,7 +206,7 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
     end
   end
 
-  it "6: surfaces an OAuth error response as a typed error with its fields" do
+  it "surfaces an OAuth error response as a typed error with its fields" do
     http = token_http({ "error" => "invalid_client", "error_description" => "bad secret" }, status: 401)
 
     expect { client(http).request_token }
@@ -218,7 +216,7 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
       }
   end
 
-  it "6a: preserves the denial reason separately from the description" do
+  it "preserves the denial reason separately from the description" do
     http = token_http({ "error" => "access_denied", "error_description" => "Denied", "reason" => "custom_denial" },
                       status: 400)
 
@@ -230,7 +228,7 @@ RSpec.describe Keycardai::OAuth::ClientCredentialsClient do
       }
   end
 
-  it "6b: leaves an omitted reason nil without changing retryability" do
+  it "leaves an omitted reason nil without changing retryability" do
     http = token_http({ "error" => "access_denied", "error_description" => "Denied" }, status: 400)
 
     expect { client(http).request_token }

@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-# Regression cases for the resource-binding review of keycard-sdk-spec#151:
-# zone-mode grants exchange at the verified zone, stacked gates with their own
+# Zone-mode grants exchange at the verified zone, stacked gates with their own
 # binding re-verify, and explicit bindings enforce audience on custom verifiers.
 RSpec.describe "Resource binding review fixes" do
   let(:probe) { ProbeApp.new }
