@@ -58,7 +58,7 @@ Conventional commits. Squash merges, so the PR title carries the scope. Details 
 
 ## Public requirements
 
-- Describe the required behavior inline in comments, tests, docs, changelogs, and PR descriptions. Do not reference non-public documents.
+- Describe the required behavior inline in comments, tests, docs, and PR descriptions. Do not reference non-public documents.
 - Group conformance examples by capability under `<gem>/spec/conformance/` and describe what each example verifies without a row number. Other unit specs go in `<gem>/spec/keycardai/`.
 - Cross-SDK expression differences must be sanctioned in `docs/idiom-profile.md`; anything else is a contract bug. `docs/conformance-report.md` tracks coverage by capability.
 
